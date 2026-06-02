@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>LyricSync Remote</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800;900&family=Bricolage+Grotesque:opsz,wght@12..96,800&family=JetBrains+Mono:wght@600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0a0c10; --accent:#ffb454; --prev:#56d0c4; --line:#23293300;
+    --ui:'Archivo',system-ui,sans-serif; --display:'Bricolage Grotesque',system-ui,sans-serif; --mono:'JetBrains Mono',monospace;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden}
+  body{
+    background:var(--bg); color:#eceef2; font-family:var(--ui);
+    display:flex; flex-direction:column; user-select:none; -webkit-user-select:none; touch-action:manipulation;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  header{display:flex;align-items:center;gap:8px;padding:14px 18px}
+  .logo{font-family:var(--display);font-weight:800;font-size:18px}
+  .logo span{color:var(--accent)}
+  .spacer{flex:1}
+  .stat{font-size:12px;color:#9aa3b0;display:flex;align-items:center;gap:6px}
+  .dot{width:9px;height:9px;border-radius:50%;background:#5a626e}
+  .dot.on{background:#7ddc8a}.dot.err{background:#ff6b6b}
+  main{flex:1;display:flex;flex-direction:column;gap:12px;padding:6px 16px 16px}
+  .pad{flex:1;border-radius:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;
+    font-family:var(--display);font-weight:800;border:2px solid #2a313c;background:#161a21;
+    transition:transform .05s, background .08s;cursor:pointer}
+  .pad:active{transform:scale(.97)}
+  .pad.next{flex:2.4;font-size:13vw;color:var(--accent);border-color:#5a4a28}
+  .pad.next:active,.pad.next.flash{background:#2a1f10}
+  .pad.prev{font-size:7vw;color:var(--prev);border-color:#1f3b38}
+  .pad.prev:active,.pad.prev.flash{background:#10231f}
+  .pad.start{color:#7ddc8a;border-color:#1f3b2a}
+  .pad.start:active,.pad.start.flash{background:#10261a}
+  .pad .sub{font-family:var(--mono);font-size:13px;color:#9aa3b0;font-weight:600}
+  .botrow{display:flex;gap:12px}
+  .botrow .pad{flex:1;font-size:5.5vw}
+  .restart{color:#9aa3b0}
+  .hint{padding:0 18px 14px;color:#5a626e;font-size:12px;text-align:center;line-height:1.5}
+  /* listen panel */
+  #listenWrap{padding:0 16px 14px}
+  .lcard{border:1px solid #2a313c;border-radius:18px;background:#161a21;padding:14px}
+  .lhead{display:flex;align-items:center;gap:10px}
+  .ltitle{font-family:var(--display);font-weight:800;font-size:16px}
+  .ltitle span{color:var(--accent)}
+  .lspace{flex:1}
+  .ltog{display:inline-flex;align-items:center;cursor:pointer}
+  .ltog input{display:none}
+  .trk{width:46px;height:26px;border-radius:999px;background:#2a313c;position:relative;transition:background .15s}
+  .trk::after{content:"";position:absolute;width:20px;height:20px;border-radius:50%;background:#fff;top:3px;left:3px;transition:left .15s}
+  .ltog input:checked + .trk{background:#7ddc8a}
+  .ltog input:checked + .trk::after{left:23px}
+  .meterwrap{margin-top:12px;height:22px;border-radius:8px;background:#0a0c10;position:relative;overflow:hidden;border:1px solid #2a313c}
+  #meter{position:absolute;left:0;top:0;bottom:0;width:0%;background:linear-gradient(90deg,#56d0c4,#7ddc8a);transition:width .05s}
+  #thresh{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--accent);left:30%}
+  .meterlabel{display:flex;justify-content:space-between;font-family:var(--mono);font-size:11px;color:#9aa3b0;margin-top:6px}
+  .ctrl{display:flex;align-items:center;gap:10px;margin-top:10px}
+  .ctrl label{font-size:12px;color:#9aa3b0;width:78px}
+  .ctrl input[type=range]{flex:1;accent-color:var(--accent)}
+  .lstat{margin-top:10px;font-family:var(--mono);font-size:12px;color:#9aa3b0;display:flex;align-items:center;gap:8px}
+  .vdot{width:10px;height:10px;border-radius:50%;background:#3a424f;transition:background .08s}
+  .vdot.live{background:#7ddc8a;box-shadow:0 0 10px #7ddc8a}
+</style>
+</head>
+<body>
+  <header>
+    <div class="logo">Lyric<span>Sync</span> Remote</div>
+    <div class="spacer"></div>
+    <div class="stat"><span id="dot" class="dot"></span><span id="stat">ready</span></div>
+  </header>
+  <main>
+    <div class="pad next" id="next">NEXT ›<span class="sub">tap to advance</span></div>
+    <div class="botrow">
+      <div class="pad prev" id="prev">‹ PREV</div>
+      <div class="pad start" id="startstop">▶ START</div>
+      <div class="pad restart" id="restart">↺ TOP</div>
+    </div>
+  </main>
+  <div id="listenWrap">
+    <div class="lcard">
+      <div class="lhead">
+        <div class="ltitle">Listen <span>& follow</span></div>
+        <div class="lspace"></div>
+        <label class="ltog"><input type="checkbox" id="listenTog"><span class="trk"></span></label>
+      </div>
+      <div class="meterwrap"><div id="meter"></div><div id="thresh"></div></div>
+      <div class="meterlabel"><span>level</span><span id="bpmHint">drag the orange line = trigger threshold</span></div>
+      <div class="ctrl"><label>Sensitivity</label><input type="range" id="sens" min="2" max="60" value="18"></div>
+      <div class="ctrl"><label>Gap (ms)</label><input type="range" id="gap" min="80" max="800" value="250"></div>
+      <div class="lstat"><span class="vdot" id="vdot"></span><span id="lstat">off — flip the switch and allow the mic</span></div>
+    </div>
+  </div>
+  <div class="hint">Keep your Mac's teleprompter on Perform. Same Wi-Fi as the Mac.<br>Listen sends a “phrase started” nudge; the Mac's calibration timing stays in charge.</div>
+
+<script>
+"use strict";
+(function(){
+  const $=s=>document.querySelector(s);
+  function flash(el){ el.classList.add("flash"); setTimeout(()=>el.classList.remove("flash"),90); if(navigator.vibrate)navigator.vibrate(12); }
+  async function tap(dir, el){
+    flash(el);
+    try{
+      const r=await fetch("/tap",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({dir})});
+      if(r.ok){ ok(); } else { err(); }
+    }catch(e){ err(); }
+  }
+  let okT;
+  function ok(){ $("#dot").className="dot on"; $("#stat").textContent="connected"; clearTimeout(okT); okT=setTimeout(()=>{$("#stat").textContent="ready";},900); }
+  function err(){ $("#dot").className="dot err"; $("#stat").textContent="no connection"; }
+
+  // pointerdown = lowest latency; preventDefault stops the 300ms click/zoom
+  function bind(id,dir){ const el=$(id); el.addEventListener("pointerdown",e=>{e.preventDefault();tap(dir,el);},{passive:false}); }
+  bind("#next","next"); bind("#prev","prev"); bind("#restart","restart"); bind("#startstop","startstop");
+
+  // ---------- voice-activity detector ----------
+  // Calibration leads on the Mac; we just send "phrase" when a new vocal
+  // phrase starts after a gap. The Mac decides whether to act on it.
+  let audioCtx=null, analyser=null, micStream=null, rafA=null;
+  let buf=null, listening=false;
+  let above=false, lastGapStart=performance.now(), lastPhrase=0;
+  let threshPct=30;           // 0..100 of the meter
+  let gapMs=250;              // min silence before a new phrase can trigger
+  const REFRACTORY=600;       // ignore re-triggers within this window (ms)
+
+  function rms(){
+    analyser.getByteTimeDomainData(buf);
+    let s=0; for(let i=0;i<buf.length;i++){ const v=(buf[i]-128)/128; s+=v*v; }
+    return Math.sqrt(s/buf.length); // 0..~1
+  }
+  // map RMS to a 0..100 meter with some gain so quiet vocals are visible
+  function level(){ return Math.min(100, rms()*100* (parseInt($("#sens").value)||18)/10 ); }
+
+  function loop(){
+    const lv=level();
+    $("#meter").style.width=lv.toFixed(0)+"%";
+    const now=performance.now();
+    const isAbove=lv>=threshPct;
+    if(isAbove && !above){
+      // rising edge — only a "new phrase" if we had a long enough gap, and not refractory
+      const gapLong=(now-lastGapStart)>=gapMs;
+      const notRefractory=(now-lastPhrase)>REFRACTORY;
+      if(gapLong && notRefractory){
+        lastPhrase=now;
+        $("#vdot").classList.add("live");
+        setTimeout(()=>$("#vdot").classList.remove("live"),250);
+        sendPhrase();
+      }
+    }
+    if(!isAbove && above){ lastGapStart=now; } // falling edge starts a gap
+    above=isAbove;
+    rafA=requestAnimationFrame(loop);
+  }
+
+  async function sendPhrase(){
+    try{ await fetch("/tap",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({dir:"phrase"})}); ok(); }
+    catch(_){ err(); }
+  }
+
+  async function startListen(){
+    // iOS Safari hides mediaDevices entirely on non-HTTPS origins.
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      const onHttp = location.protocol==="http:";
+      $("#lstat").innerHTML = onHttp
+        ? "needs HTTPS — restart the Mac server (it now serves https), then reload this page over <b>https://</b>"
+        : "microphone API unavailable in this browser";
+      $("#listenTog").checked=false; return;
+    }
+    try{
+      micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    }catch(e){
+      const nm=(e&&e.name)||"";
+      $("#lstat").textContent = (nm==="NotAllowedError")
+        ? "mic denied — tap aA in the address bar → Website Settings → allow Microphone, then reload"
+        : "mic unavailable ("+(nm||"error")+")";
+      $("#listenTog").checked=false; return;
+    }
+    audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state==="suspended") await audioCtx.resume();
+    const src=audioCtx.createMediaStreamSource(micStream);
+    analyser=audioCtx.createAnalyser(); analyser.fftSize=1024; analyser.smoothingTimeConstant=0.2;
+    buf=new Uint8Array(analyser.fftSize);
+    src.connect(analyser);
+    listening=true; $("#lstat").textContent="listening — watch the meter, set the orange line just above the noise floor";
+    loop();
+  }
+  function stopListen(){
+    listening=false;
+    if(rafA) cancelAnimationFrame(rafA), rafA=null;
+    if(micStream){ micStream.getTracks().forEach(t=>t.stop()); micStream=null; }
+    if(audioCtx){ audioCtx.close(); audioCtx=null; }
+    $("#meter").style.width="0%"; $("#lstat").textContent="off";
+  }
+
+  $("#listenTog").addEventListener("change",e=>{ e.target.checked?startListen():stopListen(); });
+  $("#sens").addEventListener("input",()=>{});
+  $("#gap").addEventListener("input",e=>{ gapMs=parseInt(e.target.value)||250; });
+
+  // draggable threshold line
+  const mw=$(".meterwrap");
+  function setThreshFromX(clientX){
+    const r=mw.getBoundingClientRect();
+    threshPct=Math.max(2,Math.min(98, ((clientX-r.left)/r.width)*100 ));
+    $("#thresh").style.left=threshPct+"%";
+  }
+  mw.addEventListener("pointerdown",e=>{ setThreshFromX(e.clientX); const mv=ev=>setThreshFromX(ev.clientX); const up=()=>{document.removeEventListener("pointermove",mv);document.removeEventListener("pointerup",up);}; document.addEventListener("pointermove",mv); document.addEventListener("pointerup",up); });
+  $("#thresh").style.left=threshPct+"%";
+
+  // keep screen awake while remote is open
+  let wl=null;
+  async function keepAwake(){ try{ if("wakeLock" in navigator) wl=await navigator.wakeLock.request("screen"); }catch(_){} }
+  document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") keepAwake(); });
+  keepAwake();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LyricSync — running lyrics teleprompter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0c0e12; --panel:#161a21; --panel2:#1d222b; --line:#2a313c;
+    --text:#eceef2; --dim:#9aa3b0; --faint:#5a626e;
+    --accent:#ffb454; --chord:#56d0c4; --section:#7c8696;
+    --danger:#ff6b6b; --good:#7ddc8a;
+    --ui:'Archivo',system-ui,sans-serif;
+    --mono:'JetBrains Mono',ui-monospace,monospace;
+    --display:'Bricolage Grotesque',system-ui,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    background:var(--bg); color:var(--text); font-family:var(--ui);
+    -webkit-font-smoothing:antialiased; overflow:hidden;
+  }
+  button,select,input,textarea{font-family:inherit}
+  .hidden{display:none!important}
+
+  /* ---------- EDIT VIEW ---------- */
+  #edit{height:100%; display:flex; flex-direction:column; overflow:auto}
+  header.bar{
+    display:flex; align-items:center; gap:14px; padding:16px 22px;
+    border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg); z-index:5;
+  }
+  .logo{font-family:var(--display); font-weight:800; font-size:22px; letter-spacing:-.5px}
+  .logo span{color:var(--accent)}
+  .tag{color:var(--dim); font-size:13px}
+  .spacer{flex:1}
+  .btn{
+    background:var(--panel2); color:var(--text); border:1px solid var(--line);
+    padding:9px 15px; border-radius:9px; cursor:pointer; font-weight:600; font-size:14px;
+    transition:border-color .15s, background .15s; white-space:nowrap;
+  }
+  .btn:hover{border-color:#3a424f; background:#232934}
+  .btn.primary{background:var(--accent); color:#1a1206; border-color:var(--accent)}
+  .btn.primary:hover{background:#ffc06e}
+  .btn.ghost{background:transparent}
+  .btn.sm{padding:6px 11px; font-size:13px}
+
+  .wrap{max-width:1080px; width:100%; margin:0 auto; padding:24px 22px 60px; display:grid; gap:20px}
+  .grid2{display:grid; grid-template-columns:1.45fr 1fr; gap:20px}
+  @media (max-width:880px){ .grid2{grid-template-columns:1fr} }
+
+  .card{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px}
+  .card h2{margin:0 0 4px; font-size:15px; font-weight:700; letter-spacing:.2px}
+  .card .hint{margin:0 0 14px; color:var(--dim); font-size:12.5px; line-height:1.5}
+  label.fld{display:block; font-size:12px; color:var(--dim); margin:0 0 6px; font-weight:600}
+  textarea, input[type=text], select{
+    width:100%; background:#0e1116; border:1px solid var(--line); color:var(--text);
+    border-radius:10px; padding:11px 12px; font-size:14px; resize:vertical;
+  }
+  textarea{min-height:240px; font-family:var(--mono); line-height:1.55; font-size:13px}
+  #tabsInput{min-height:120px}
+  input:focus,textarea:focus,select:focus{outline:none; border-color:var(--accent)}
+  .row{display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap}
+  .row .col{flex:1; min-width:120px}
+  .searchRow{display:flex; gap:8px; flex-wrap:wrap; margin-top:8px}
+  .num{max-width:110px}
+
+  .status{display:flex; align-items:center; gap:8px; font-size:12.5px; color:var(--dim)}
+  .dot{width:8px;height:8px;border-radius:50%; background:var(--faint)}
+  .dot.on{background:var(--good)} .dot.warn{background:var(--accent)} .dot.err{background:var(--danger)}
+  .pill{display:inline-block; background:#0e1116; border:1px solid var(--line); border-radius:999px; padding:3px 10px; font-size:12px; color:var(--dim)}
+  .kv{font-family:var(--mono); font-size:12px; color:var(--dim)}
+  .banner{background:#2a1f10; border:1px solid #6b4a1a; color:#ffd9a0; border-radius:10px; padding:11px 13px; font-size:13px; line-height:1.5}
+  .seg{display:inline-flex; border:1px solid var(--line); border-radius:9px; overflow:hidden}
+  .seg button{background:#0e1116; border:0; color:var(--dim); padding:8px 13px; cursor:pointer; font-weight:600; font-size:13px}
+  .seg button.active{background:var(--accent); color:#1a1206}
+  .switch{display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-size:13px; color:var(--text); user-select:none}
+  .switch input{display:none}
+  .track{width:38px;height:22px;border-radius:999px;background:#2a313c;position:relative;transition:background .15s}
+  .track::after{content:"";position:absolute;width:16px;height:16px;border-radius:50%;background:#fff;top:3px;left:3px;transition:left .15s}
+  .switch input:checked + .track{background:var(--accent)}
+  .switch input:checked + .track::after{left:19px}
+
+  /* ---------- PERFORM VIEW ---------- */
+  #perform{position:fixed; inset:0; background:#070809; display:flex; flex-direction:column}
+  #pbar{display:flex; align-items:center; gap:12px; padding:10px 16px; color:var(--dim); font-size:13px; border-bottom:1px solid #161a21; flex-shrink:0}
+  #pbar .now{color:var(--text); font-weight:600}
+  #progress{height:3px; background:#161a21; flex-shrink:0}
+  #progressFill{height:100%; width:0%; background:var(--accent); transition:width .08s linear}
+  #stage{flex:1; position:relative; overflow:hidden; mask-image:linear-gradient(to bottom, transparent 0%, #000 16%, #000 84%, transparent 100%); -webkit-mask-image:linear-gradient(to bottom, transparent 0%, #000 16%, #000 84%, transparent 100%)}
+  #scroller{position:absolute; left:0; right:0; top:0; padding:0 6vw; transition:transform .35s cubic-bezier(.22,.61,.36,1); will-change:transform}
+  .lrow{padding:1.5vh 0; text-align:center; line-height:1.18}
+  .lrow.lyric .line{display:flex; flex-wrap:wrap; justify-content:center; gap:0 .28em}
+  .ck{display:inline-flex; flex-direction:column; align-items:flex-start}
+  .cd{font-family:var(--mono); font-weight:700; color:var(--chord); font-size:.42em; line-height:1; height:.5em; margin-bottom:.12em; letter-spacing:.5px}
+  .tx{white-space:pre-wrap}
+  .lrow.lyric{font-family:var(--ui); font-weight:800; font-size:calc(2.0rem * var(--fs)); color:#4a525f; transition:color .3s, opacity .3s; letter-spacing:-.5px}
+  .lrow.lyric.is-next{color:#828b98}
+  .lrow.lyric.is-current{color:var(--accent)}
+  .lrow.section{font-family:var(--mono); font-weight:700; text-transform:uppercase; letter-spacing:2px; font-size:calc(.85rem * var(--fs)); color:var(--section); padding:2.4vh 0 .6vh}
+  .lrow.blank{height:2.4vh}
+  body.no-chords .cd{display:none}
+  body.no-chords .ck{flex-direction:row}
+
+  #tabsPanel{flex-shrink:0; max-height:34vh; overflow:auto; border-top:1px solid #161a21; background:#0a0c10; padding:12px 18px}
+  #tabsPanel pre{margin:0; font-family:var(--mono); font-size:13px; color:var(--chord); white-space:pre; line-height:1.5}
+  #tabsPanel .lbl{color:var(--section); font-size:11px; text-transform:uppercase; letter-spacing:2px; margin-bottom:8px}
+
+  #help{position:absolute; inset:0; background:rgba(7,8,9,.92); display:flex; align-items:center; justify-content:center; z-index:20}
+  #help .box{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:26px 30px; max-width:480px}
+  #help h3{margin:0 0 14px; font-family:var(--display); font-size:20px}
+  #help table{border-collapse:collapse; width:100%}
+  #help td{padding:6px 0; font-size:14px; color:var(--dim)}
+  #help td:first-child{width:110px}
+  #help kbd{font-family:var(--mono); background:#0e1116; border:1px solid var(--line); border-bottom-width:2px; border-radius:6px; padding:2px 8px; color:var(--text); font-size:12px}
+  .empty{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#3a424f; font-size:18px; font-weight:600}
+</style>
+</head>
+<body class="">
+
+<!-- ============ EDIT VIEW ============ -->
+<div id="edit">
+  <header class="bar">
+    <div class="logo">Lyric<span>Sync</span></div>
+    <div class="tag">running-lyrics teleprompter · MIDI synced</div>
+    <div class="spacer"></div>
+    <div class="status"><span id="midiDot" class="dot"></span><span id="midiLabel">MIDI not connected</span></div>
+    <button class="btn" id="connectMidi">Connect MIDI</button>
+    <button class="btn" id="openSinger">Singer pitch</button>
+    <button class="btn primary" id="goPerform">▶ Perform</button>
+  </header>
+
+  <div class="wrap">
+    <div id="secureBanner" class="banner hidden"></div>
+
+    <div class="grid2">
+      <!-- LEFT: lyrics -->
+      <div class="card">
+        <h2>Lyrics</h2>
+        <p class="hint">Paste plain text. Chords are optional — use either inline <span class="kv">[Am]</span> ChordPro style, or a line of chords sitting above the lyric line (Ultimate-Guitar style). Section labels like <span class="kv">[Chorus]</span> or <span class="kv">Verse 1:</span> are detected automatically.</p>
+        <textarea id="lyricsInput" placeholder="[Verse 1]
+[G]Twinkle twinkle [C]little [G]star
+How I [C]wonder [G]what you [D]are
+
+Up above the world so high
+Like a diamond in the sky"></textarea>
+        <div class="searchRow">
+          <input type="text" id="searchQ" placeholder="Find lyrics: artist + song…" style="flex:1; min-width:180px">
+          <button class="btn sm" data-site="genius">Genius ↗</button>
+          <button class="btn sm" data-site="azlyrics">AZLyrics ↗</button>
+          <button class="btn sm" data-site="lyrics">Lyrics.com ↗</button>
+          <button class="btn sm" data-site="google">Google ↗</button>
+        </div>
+        <p class="hint" style="margin-top:10px; margin-bottom:0">These open the song page in a new tab — copy the lyrics there and paste them above. (Auto-fetching isn't possible: the sites block it and the lyrics are copyrighted.)</p>
+      </div>
+
+      <!-- RIGHT: settings -->
+      <div style="display:grid; gap:20px">
+        <div class="card">
+          <h2>Sync mode</h2>
+          <p class="hint">How the highlighted line advances during the take.</p>
+          <div class="seg" id="syncSeg">
+            <button data-sync="manual" class="active">Manual</button>
+            <button data-sync="auto">Auto-timed</button>
+            <button data-sync="tempo">Tempo</button>
+            <button data-sync="midiclock">MIDI clock</button>
+          </div>
+
+          <!-- AUTO-TIMED -->
+          <div id="autoOpts" class="hidden" style="margin-top:14px">
+            <div class="row">
+              <div class="col"><label class="fld">Song length</label><input class="num" type="text" id="songLen" placeholder="3:30" style="max-width:130px"></div>
+              <div class="col" style="display:flex; align-items:flex-end">
+                <button class="btn sm" id="evenBtn" style="width:100%">Spread evenly</button>
+              </div>
+            </div>
+            <div id="calStatus" class="status" style="margin-top:12px"><span class="dot" id="calDot"></span><span id="calLabel">No timing recorded yet</span></div>
+            <div class="searchRow" style="margin-top:10px">
+              <button class="btn sm" id="editTimingBtn">Edit timings</button>
+              <button class="btn sm" id="clearTimingBtn">Clear timing</button>
+            </div>
+            <div id="timingEditor" class="hidden" style="margin-top:12px; max-height:200px; overflow:auto; border:1px solid var(--line); border-radius:10px; padding:10px; background:#0e1116"></div>
+            <p class="hint" style="margin:12px 0 0">
+              <b>Best:</b> press <span class="kv">Calibrate</span>, hit Start the instant the song begins, tap <span class="kv">Space</span>/footswitch on each new line, Stop at the end. The app remembers the exact timing for this song and auto-scrolls every replay.
+            </p>
+          </div>
+
+          <!-- TEMPO -->
+          <div id="tempoOpts" class="row hidden" style="margin-top:14px">
+            <div class="col"><label class="fld">BPM</label><input class="num" type="text" id="bpm" value="120"></div>
+            <div class="col"><label class="fld">Beats per line</label><input class="num" type="text" id="bpl" value="4"></div>
+          </div>
+          <p id="manualNote" class="hint" style="margin:14px 0 0">Advance with <span class="kv">Space</span>/<span class="kv">→</span>, back with <span class="kv">←</span>, or map a MIDI footswitch/pad below.</p>
+          <p id="clockNote" class="hint hidden" style="margin:14px 0 0">Listens for MIDI clock + Start/Stop. Won't come from GarageBand (Mac) — feed it from Logic Pro, hardware, or an Ableton-Link→MIDI bridge.</p>
+        </div>
+
+        <div class="card">
+          <h2>MIDI triggers</h2>
+          <p class="hint">Plug a footswitch/keyboard into your Mac, hit Connect MIDI in the header, then learn a button for each action.</p>
+          <label class="fld">Input port</label>
+          <select id="midiPort"><option value="">— connect MIDI first —</option></select>
+          <div class="row" style="margin-top:12px">
+            <div class="col">
+              <label class="fld">Next line</label>
+              <button class="btn sm" id="learnNext" style="width:100%">Learn… <span id="nextMap" class="pill" style="margin-left:6px">—</span></button>
+            </div>
+            <div class="col">
+              <label class="fld">Previous line</label>
+              <button class="btn sm" id="learnPrev" style="width:100%">Learn… <span id="prevMap" class="pill" style="margin-left:6px">—</span></button>
+            </div>
+          </div>
+          <p class="kv" id="midiLast" style="margin:12px 0 0">last msg: —</p>
+        </div>
+
+        <div class="card">
+          <h2>Display</h2>
+          <div class="row">
+            <label class="switch"><input type="checkbox" id="chordTgl" checked><span class="track"></span>Show chords</label>
+          </div>
+          <label class="fld" style="margin-top:14px">Tabs / notes (shown in a panel during perform — toggle with <span class="kv">T</span>)</label>
+          <textarea id="tabsInput" placeholder="e|---0---2---3---|
+B|---1---3---0---|
+Capo 2 · drop the bridge an octave"></textarea>
+        </div>
+
+        <div class="card">
+          <h2>Save</h2>
+          <p class="hint" style="margin-bottom:12px">Your work auto-saves in this browser. Or export a file to reuse anywhere.</p>
+          <div class="searchRow">
+            <button class="btn sm" id="exportBtn">Export .json</button>
+            <button class="btn sm" id="importBtn">Import .json</button>
+            <button class="btn sm" id="clearBtn">Clear</button>
+            <input type="file" id="importFile" accept=".json" class="hidden">
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ PERFORM VIEW ============ -->
+<div id="perform" class="hidden">
+  <div id="pbar">
+    <button class="btn sm ghost" id="exitBtn">‹ Edit</button>
+    <button class="btn sm" id="startStopBtn" style="display:none">▶ Start</button>
+    <button class="btn sm" id="calibrateBtn" style="display:none">● Calibrate</button>
+    <span id="transportLabel" class="now">Ready</span>
+    <span class="spacer" style="flex:1"></span>
+    <span id="clockTime" class="pill" style="display:none; font-family:var(--mono)">0:00</span>
+    <span id="perfSync" class="pill">manual</span>
+    <span id="perfMidi" class="pill">no MIDI</span>
+    <button class="btn sm ghost" id="helpBtn">?</button>
+  </div>
+  <div id="progress"><div id="progressFill"></div></div>
+  <div id="stage">
+    <div id="scroller"></div>
+    <div id="emptyMsg" class="empty hidden">No lyrics — go back and paste some.</div>
+  </div>
+  <div id="tabsPanel" class="hidden"><div class="lbl">Tabs / Notes</div><pre id="tabsPre"></pre></div>
+
+  <div id="help" class="hidden">
+    <div class="box">
+      <h3>Keyboard</h3>
+      <table>
+        <tr><td><kbd>Space</kbd></td><td>Next (manual) · Play/Pause (tempo) · Start/Stop (auto) · tap line (calibrating)</td></tr>
+        <tr><td><kbd>→</kbd> <kbd>←</kbd></td><td>Next / previous line</td></tr>
+        <tr><td><kbd>R</kbd></td><td>Restart to top</td></tr>
+        <tr><td><kbd>C</kbd></td><td>Toggle chords</td></tr>
+        <tr><td><kbd>T</kbd></td><td>Toggle tabs / notes panel</td></tr>
+        <tr><td><kbd>+</kbd> <kbd>−</kbd></td><td>Text size</td></tr>
+        <tr><td><kbd>F</kbd></td><td>Fullscreen</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td>Back to edit</td></tr>
+      </table>
+      <button class="btn primary" id="helpClose" style="margin-top:18px; width:100%">Got it</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+(function(){
+  // ---------- state ----------
+  const S = {
+    lyricsText:"", tabsText:"", bpm:120, bpl:4, sync:"manual",
+    showChords:true, fontScale:1, nextNote:null, prevNote:null, portId:null,
+    songLen:"" // mm:ss string for even-spread fallback
+  };
+  // Per-song timing: { times:[sec per line], duration:sec, source:'calibrated'|'even' }
+  let timing = null;
+  let rows=[];          // {kind:'lyric'|'section'|'blank', html, beats}
+  let lyricEls=[];      // DOM els of lyric rows, in order
+  let cur=0;            // pointer into lyricEls
+  let songBeat=0, playing=false, startPerf=0, startBeat=0;
+  let midiClockTicks=0, midiRunning=false, clockSeen=false;
+  let midiAccess=null, learnMode=null, rafId=null;
+  // auto-timed transport
+  let autoRunning=false, autoStartPerf=0;
+  // calibration recorder
+  let calibrating=false, calStartPerf=0, calMarks=[];
+  let lastStateShare=0, lastSyncShare=0, lastSyncSig="";
+
+  const $ = s=>document.querySelector(s);
+  const enc = encodeURIComponent;
+
+  // ---------- chord detection ----------
+  const CHORD_RE = /^(N\.?C\.?|[A-G][#b]?(maj|min|m|dim|aug|sus|add|M)?\d{0,2}(\([^)]*\))?(\/[A-G][#b]?)?)$/;
+  const SECTION_RE = /^\[?\s*(intro|verse|chorus|bridge|outro|pre[- ]?chorus|hook|solo|refrain|interlude|tag|coda|ending|instrumental|break)\b[^\]]*\]?\s*:?\s*$/i;
+  const isChord = t => CHORD_RE.test(t);
+  function isChordLine(line){
+    const toks = line.trim().split(/\s+/).filter(Boolean);
+    if(!toks.length || toks.length>14) return false;
+    return toks.every(isChord);
+  }
+  const escapeHtml = s => s.replace(/[&<>]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+
+  // ---------- parse ----------
+  function parse(text){
+    const out=[]; const lines=text.replace(/\r/g,"").split("\n");
+    let pendingChords=null; // raw chord line string
+    for(let raw of lines){
+      const line = raw;
+      if(line.trim()===""){ pendingChords=null; out.push({kind:"blank"}); continue; }
+      if(SECTION_RE.test(line.trim()) && !isChordLine(line)){
+        pendingChords=null;
+        out.push({kind:"section", html:escapeHtml(line.trim().replace(/^\[|\]$/g,"").replace(/:$/,""))});
+        continue;
+      }
+      if(isChordLine(line)){ pendingChords=line; continue; }
+      // lyric line
+      let chords=[]; // {sym, idx}
+      let txt="";
+      // inline ChordPro [..]
+      const re=/\[([^\]]+)\]/g; let m, last=0;
+      while((m=re.exec(line))){
+        txt += line.slice(last, m.index);
+        if(isChord(m[1])) chords.push({sym:m[1], idx:txt.length});
+        else txt += "["+m[1]+"]"; // keep non-chord brackets literal
+        last = m.index + m[0].length;
+      }
+      txt += line.slice(last);
+      // chord-above-line alignment
+      if(pendingChords){
+        const cl=pendingChords;
+        const tre=/(\S+)/g; let cm;
+        while((cm=tre.exec(cl))){
+          if(!isChord(cm[1])) continue;
+          let idx=Math.min(cm.index, txt.length);
+          // snap to start of word containing idx
+          while(idx>0 && txt[idx-1]!==" ") idx--;
+          chords.push({sym:cm[1], idx});
+        }
+        pendingChords=null;
+      }
+      chords.sort((a,b)=>a.idx-b.idx);
+      out.push({kind:"lyric", html:buildLyric(txt, chords)});
+    }
+    // trim leading/trailing blanks
+    while(out.length && out[0].kind==="blank") out.shift();
+    while(out.length && out[out.length-1].kind==="blank") out.pop();
+    return out;
+  }
+
+  function buildLyric(text, chords){
+    if(!text) text=" ";
+    if(!chords.length) return `<div class="line"><span class="ck"><span class="tx">${escapeHtml(text)}</span></span></div>`;
+    let html='<div class="line">', pos=0;
+    // leading chunk before first chord
+    if(chords[0].idx>0){
+      html+=`<span class="ck"><span class="cd"></span><span class="tx">${escapeHtml(text.slice(0,chords[0].idx))}</span></span>`;
+      pos=chords[0].idx;
+    }
+    for(let i=0;i<chords.length;i++){
+      const end = (i+1<chords.length)? chords[i+1].idx : text.length;
+      html+=`<span class="ck"><span class="cd">${escapeHtml(chords[i].sym)}</span><span class="tx">${escapeHtml(text.slice(chords[i].idx,end))}</span></span>`;
+    }
+    html+='</div>';
+    return html;
+  }
+
+  // ---------- render perform ----------
+  function renderStage(){
+    rows = parse(S.lyricsText);
+    const sc=$("#scroller"); sc.innerHTML="";
+    lyricEls=[];
+    rows.forEach(r=>{
+      const d=document.createElement("div");
+      if(r.kind==="blank"){ d.className="lrow blank"; }
+      else if(r.kind==="section"){ d.className="lrow section"; d.textContent=r.html; }
+      else { d.className="lrow lyric"; d.innerHTML=r.html; lyricEls.push(d); }
+      sc.appendChild(d);
+    });
+    $("#emptyMsg").classList.toggle("hidden", lyricEls.length>0);
+    $("#tabsPre").textContent = S.tabsText || "(none)";
+    document.documentElement.style.setProperty("--fs", S.fontScale);
+    cur=0; songBeat=0; startBeat=0;
+    setCurrent(0, true);
+  }
+
+  function setCurrent(i, force){
+    if(!lyricEls.length) return;
+    i=Math.max(0, Math.min(lyricEls.length-1, i));
+    if(i===cur && !force) return;
+    cur=i;
+    lyricEls.forEach((el,k)=>{
+      el.classList.toggle("is-current", k===cur);
+      el.classList.toggle("is-next", k===cur+1);
+    });
+    layout();
+  }
+
+  function layout(){
+    if(!lyricEls.length) return;
+    const stage=$("#stage"); const el=lyricEls[cur];
+    const center = stage.clientHeight/2;
+    const y = el.offsetTop + el.offsetHeight/2;
+    $("#scroller").style.transform = `translateY(${center - y}px)`;
+  }
+
+  // ---------- transport ----------
+  function tick(){
+    if(S.sync==="tempo" && playing){
+      songBeat = startBeat + (performance.now()-startPerf)/(60000/S.bpm);
+      applyBeat();
+    } else if(S.sync==="midiclock"){
+      songBeat = midiClockTicks/24;
+      applyBeat();
+    } else if(S.sync==="auto" && autoRunning && timing){
+      const t=(performance.now()-autoStartPerf)/1000;
+      applyAutoTime(t);
+    }
+    sharePlayback();
+    rafId=requestAnimationFrame(tick);
+  }
+  function applyBeat(){
+    const bpl=Math.max(0.25,S.bpl);
+    const ptr=Math.floor(songBeat/bpl);
+    const frac=(songBeat/bpl)-ptr;
+    setCurrent(ptr);
+    $("#progressFill").style.width=(Math.max(0,Math.min(1,frac))*100)+"%";
+  }
+  // ---- auto-timed: find current line from elapsed seconds against recorded marks ----
+  function applyAutoTime(t){
+    const times=timing.times;
+    let i=0; while(i+1<times.length && t>=times[i+1]) i++;
+    setCurrent(i);
+    // progress toward next line
+    const a=times[i]||0, b=(times[i+1]!=null)?times[i+1]:(timing.duration||a+4);
+    const frac=(b>a)?(t-a)/(b-a):0;
+    $("#progressFill").style.width=(Math.max(0,Math.min(1,frac))*100)+"%";
+    $("#clockTime").textContent=fmtTime(t);
+    if(timing.duration && t>=timing.duration){ autoStop(); }
+  }
+  function autoStart(){
+    if(!timing){ flashLabel("Calibrate or Spread evenly first"); return; }
+    autoRunning=true; autoStartPerf=performance.now(); cur=0; setCurrent(0,true);
+    $("#startStopBtn").textContent="■ Stop"; $("#startStopBtn").classList.add("primary");
+    $("#transportLabel").textContent="Running";
+  }
+  function autoStop(){
+    autoRunning=false;
+    $("#startStopBtn").textContent="▶ Start"; $("#startStopBtn").classList.remove("primary");
+    $("#transportLabel").textContent="Stopped";
+  }
+  function autoToggle(){ autoRunning?autoStop():autoStart(); }
+
+  // ---- voice phrase from phone: calibration leads, voice corrects drift ----
+  function onPhrase(){
+    if(calibrating){ if(!calStartPerf){ calMark0(); } else { calTapLine(); } return; }
+    if(S.sync==="auto" && autoRunning && timing){
+      // where does the recorded timeline say we should be right now?
+      const t=(performance.now()-autoStartPerf)/1000;
+      const times=timing.times; let expected=0;
+      while(expected+1<times.length && t>=times[expected+1]) expected++;
+      // only let the voice nudge us FORWARD, and only to catch up to (not overtake) the plan
+      if(expected>cur){ setCurrent(cur+1); }
+      else if(expected===cur && cur+1<lyricEls.length){
+        // we're on the expected line and a new phrase started — likely slightly ahead of plan; gentle nudge
+        const next=times[cur+1]!=null?times[cur+1]:Infinity;
+        if(t>=next-0.6) setCurrent(cur+1); // within 0.6s of next line, allow it
+      }
+      flashClock("♪");
+      return;
+    }
+    if(S.sync==="auto" && !autoRunning){ return; } // not running yet; ignore
+    // manual/tempo: treat a phrase as a plain advance
+    advance(1);
+  }
+  function flashClock(sym){ const e=$("#clockTime"); if(e.style.display==="none")return; const t=e.textContent; e.textContent=sym+" "+t; setTimeout(()=>{ e.textContent=t; },180); }
+
+  // ---- calibration recorder ----
+  function calToggle(){ calibrating?calStop(true):calStart(); }
+  function calStart(){
+    calibrating=true; calMarks=[]; calStartPerf=0; cur=0; setCurrent(0,true);
+    $("#calibrateBtn").textContent="■ Stop & save"; $("#calibrateBtn").classList.add("primary");
+    $("#transportLabel").textContent="Calibrating — press Start on song, tap each line";
+    $("#startStopBtn").textContent="▶ mark t=0"; $("#startStopBtn").classList.add("primary");
+  }
+  function calMark0(){ // pressed at song start
+    calStartPerf=performance.now(); calMarks=[0];
+    cur=0; setCurrent(0,true);
+    $("#startStopBtn").textContent="● tap = next"; 
+    $("#transportLabel").textContent="Calibrating — tap on each new line";
+  }
+  function calTapLine(){
+    if(!calStartPerf){ calMark0(); return; }
+    const t=(performance.now()-calStartPerf)/1000;
+    // advance to next line and record its start time
+    const ni=Math.min(lyricEls.length-1, cur+1);
+    if(ni>cur){ calMarks[ni]=t; setCurrent(ni); }
+    $("#clockTime").textContent=fmtTime(t);
+  }
+  function calStop(save){
+    calibrating=false;
+    $("#calibrateBtn").textContent="● Calibrate"; $("#calibrateBtn").classList.remove("primary");
+    $("#startStopBtn").textContent="▶ Start"; $("#startStopBtn").classList.remove("primary");
+    if(save && calMarks.length){
+      // fill any gaps by interpolation, ensure monotonic
+      const n=lyricEls.length; const times=new Array(n);
+      times[0]=calMarks[0]||0;
+      for(let i=1;i<n;i++) times[i]=(calMarks[i]!=null)?calMarks[i]:times[i-1]+2;
+      for(let i=1;i<n;i++) if(times[i]<=times[i-1]) times[i]=times[i-1]+0.3;
+      const dur=parseLen(S.songLen)|| (times[n-1]+4);
+      timing={times, duration:dur, source:"calibrated"};
+      saveTiming(); updCalStatus();
+      $("#transportLabel").textContent="Saved "+n+" line timings";
+    } else {
+      $("#transportLabel").textContent="Calibration cancelled";
+    }
+  }
+
+  // ---- even spread fallback ----
+  function spreadEvenly(){
+    const n=lyricEls.length; if(!n){ return; }
+    const dur=parseLen(S.songLen); 
+    if(!dur){ flashLabel("Enter a song length like 3:30 first"); return; }
+    const times=[]; for(let i=0;i<n;i++) times.push(dur*i/n);
+    timing={times, duration:dur, source:"even"};
+    saveTiming(); updCalStatus();
+  }
+
+  function flashLabel(msg){ const e=$("#transportLabel"); const old=e.textContent; e.textContent=msg; setTimeout(()=>{ if(e.textContent===msg) e.textContent=old; },2200); }
+  function fmtTime(s){ s=Math.max(0,Math.floor(s)); return Math.floor(s/60)+":"+String(s%60).padStart(2,"0"); }
+  function parseLen(str){ if(!str) return 0; str=String(str).trim(); if(/^\d+$/.test(str)) return +str; const m=str.match(/^(\d+):(\d{1,2})$/); return m?(+m[1]*60+ +m[2]):0; }
+
+  function play(){ if(S.sync!=="tempo")return; playing=true; startPerf=performance.now(); startBeat=cur*S.bpl; songBeat=startBeat; $("#transportLabel").textContent="Playing"; }
+  function pause(){ playing=false; $("#transportLabel").textContent="Paused"; }
+  function restart(){ cur=0; songBeat=0; startBeat=0; if(playing)startPerf=performance.now(); if(autoRunning)autoStartPerf=performance.now(); setCurrent(0,true); $("#progressFill").style.width="0%"; }
+
+  function advance(dir){
+    if(calibrating){ if(dir>0){ calTapLine(); return; } }
+    setCurrent(cur+dir);
+    songBeat=cur*S.bpl; startBeat=songBeat;
+    if(S.sync==="tempo" && playing) startPerf=performance.now();
+    $("#progressFill").style.width="0%";
+  }
+
+  // ---- per-song timing storage (keyed by a hash of the lyrics) ----
+  function songKey(){
+    const s=S.lyricsText.trim(); let h=0;
+    for(let i=0;i<s.length;i++){ h=((h<<5)-h+s.charCodeAt(i))|0; }
+    return "lyricsync.timing."+h;
+  }
+  function saveTiming(){ try{ localStorage.setItem(songKey(), JSON.stringify(timing)); }catch(e){} }
+  function loadTiming(){ try{ const j=localStorage.getItem(songKey()); timing=j?JSON.parse(j):null; }catch(e){ timing=null; } }
+  function updCalStatus(){
+    const dot=$("#calDot"), lbl=$("#calLabel");
+    if(timing && timing.times && timing.times.length){
+      dot.className="dot on";
+      lbl.textContent=(timing.source==="calibrated"?"Calibrated ":"Even spread ")+timing.times.length+" lines · "+fmtTime(timing.duration||0);
+    } else { dot.className="dot"; lbl.textContent="No timing recorded yet"; }
+  }
+  function buildTimingEditor(){
+    const box=$("#timingEditor");
+    if(!timing || !timing.times || !timing.times.length){ box.innerHTML='<span class="hint">Calibrate or spread evenly first.</span>'; return; }
+    const r=parse(S.lyricsText).filter(x=>x.kind==="lyric");
+    let html='<table style="width:100%; border-collapse:collapse; font-size:12px">';
+    timing.times.forEach((t,i)=>{
+      const preview=(r[i]? r[i].html.replace(/<[^>]+>/g,"").trim().slice(0,28):"")||("line "+(i+1));
+      html+=`<tr><td style="color:var(--dim); padding:3px 6px 3px 0; white-space:nowrap">${i+1}.</td>`+
+            `<td style="padding:3px 6px"><input data-ti="${i}" value="${fmtTime(t)}" style="width:64px; background:#161a21; border:1px solid var(--line); color:var(--text); border-radius:6px; padding:3px 6px; font-family:var(--mono); font-size:12px"></td>`+
+            `<td style="color:var(--dim); padding:3px 0; overflow:hidden; text-overflow:ellipsis">${escapeHtml(preview)}</td></tr>`;
+    });
+    html+='</table>';
+    box.innerHTML=html;
+    box.querySelectorAll("input[data-ti]").forEach(inp=>{
+      inp.addEventListener("change",()=>{
+        const i=+inp.dataset.ti, v=parseLen(inp.value);
+        if(v||v===0){ timing.times[i]=v; }
+        // keep monotonic
+        for(let k=1;k<timing.times.length;k++) if(timing.times[k]<timing.times[k-1]) timing.times[k]=timing.times[k-1];
+        saveTiming(); updCalStatus();
+      });
+    });
+  }
+
+  // ---------- MIDI ----------
+  async function connectMidi(){
+    if(!("requestMIDIAccess" in navigator)){
+      setMidiStatus("err","Web MIDI unavailable — use Chrome/Edge (not Safari)"); return;
+    }
+    try{
+      midiAccess = await navigator.requestMIDIAccess({sysex:false});
+      midiAccess.onstatechange=populatePorts;
+      populatePorts();
+      setMidiStatus("on","MIDI ready");
+    }catch(e){
+      setMidiStatus("err","MIDI denied — needs https or localhost (see banner)");
+    }
+  }
+  function populatePorts(){
+    if(!midiAccess) return;
+    const sel=$("#midiPort"); const prev=S.portId;
+    sel.innerHTML="";
+    const opt0=document.createElement("option"); opt0.value=""; opt0.textContent="— select input —"; sel.appendChild(opt0);
+    let count=0;
+    midiAccess.inputs.forEach(inp=>{
+      count++;
+      const o=document.createElement("option"); o.value=inp.id; o.textContent=inp.name; sel.appendChild(o);
+      inp.onmidimessage=null;
+    });
+    if(prev && [...sel.options].some(o=>o.value===prev)) sel.value=prev;
+    bindPort();
+    if(count) setMidiStatus("on", count+" input"+(count>1?"s":""));
+    else setMidiStatus("warn","no MIDI inputs found");
+  }
+  function bindPort(){
+    if(!midiAccess) return;
+    midiAccess.inputs.forEach(i=>i.onmidimessage=null);
+    const id=$("#midiPort").value; S.portId=id; save();
+    const inp=id && midiAccess.inputs.get(id);
+    if(inp){ inp.onmidimessage=onMidi; }
+  }
+  function onMidi(e){
+    const d=e.data, st=d[0];
+    if(st===0xF8){ if(midiRunning){midiClockTicks++; clockSeen=true;} return; }
+    if(st===0xFA){ midiClockTicks=0; midiRunning=true; updPerfMidi(); return; }
+    if(st===0xFB){ midiRunning=true; return; }
+    if(st===0xFC){ midiRunning=false; return; }
+    const type=st&0xF0;
+    if(type===0x90 && d[2]>0){
+      const note=d[1];
+      $("#midiLast").textContent="last msg: note "+note+" (ch "+((st&0x0F)+1)+")";
+      if(learnMode){ assignLearn(note); return; }
+      if(S.nextNote!=null && note===S.nextNote) advance(1);
+      if(S.prevNote!=null && note===S.prevNote) advance(-1);
+    }
+  }
+  function assignLearn(note){
+    if(learnMode==="next"){ S.nextNote=note; $("#nextMap").textContent="note "+note; $("#learnNext").classList.remove("primary"); }
+    else { S.prevNote=note; $("#prevMap").textContent="note "+note; $("#learnPrev").classList.remove("primary"); }
+    learnMode=null; save();
+  }
+  function setMidiStatus(cls,txt){
+    const dot=$("#midiDot"); dot.className="dot "+(cls==="on"?"on":cls==="warn"?"warn":cls==="err"?"err":"");
+    $("#midiLabel").textContent=txt;
+  }
+  function updPerfMidi(){ $("#perfMidi").textContent = midiAccess ? (clockSeen?"clock ✓":"MIDI on") : "no MIDI"; }
+
+  // ---------- views ----------
+  function goPerform(){
+    readForm(); save();
+    shareState(true);
+    loadTiming();
+    $("#edit").classList.add("hidden");
+    $("#perform").classList.remove("hidden");
+    $("#perfSync").textContent=S.sync;
+    updPerfMidi();
+    document.body.classList.toggle("no-chords", !S.showChords);
+    renderStage();
+    // transport buttons per mode
+    const isAuto=S.sync==="auto";
+    $("#startStopBtn").style.display=isAuto?"":"none";
+    $("#calibrateBtn").style.display=isAuto?"":"none";
+    $("#clockTime").style.display=isAuto?"":"none";
+    autoRunning=false; calibrating=false;
+    if(isAuto){ $("#startStopBtn").textContent="▶ Start"; $("#startStopBtn").classList.remove("primary"); $("#calibrateBtn").textContent="● Calibrate"; $("#calibrateBtn").classList.remove("primary"); $("#clockTime").textContent="0:00"; }
+    if(rafId) cancelAnimationFrame(rafId);
+    rafId=requestAnimationFrame(tick);
+    requestAnimationFrame(layout);
+  }
+  function goEdit(){
+    if(rafId){cancelAnimationFrame(rafId); rafId=null;}
+    playing=false;
+    $("#perform").classList.add("hidden");
+    $("#edit").classList.remove("hidden");
+  }
+
+  // ---------- keyboard ----------
+  document.addEventListener("keydown",e=>{
+    if($("#perform").classList.contains("hidden")) return;
+    const k=e.key;
+    if(k==="Escape"){ if(!$("#help").classList.contains("hidden")){$("#help").classList.add("hidden");return;} goEdit(); return; }
+    if(k===" "){
+      e.preventDefault();
+      if(calibrating){ calTapLine(); }
+      else if(S.sync==="tempo"){ playing?pause():play(); }
+      else if(S.sync==="auto"){ autoToggle(); }
+      else advance(1);
+      return;
+    }
+    if(k==="ArrowRight"){ e.preventDefault(); advance(1); return; }
+    if(k==="ArrowLeft"){ e.preventDefault(); advance(-1); return; }
+    if(k==="r"||k==="R"){ restart(); return; }
+    if(k==="c"||k==="C"){ S.showChords=!S.showChords; document.body.classList.toggle("no-chords",!S.showChords); $("#chordTgl").checked=S.showChords; requestAnimationFrame(layout); save(); return; }
+    if(k==="t"||k==="T"){ $("#tabsPanel").classList.toggle("hidden"); requestAnimationFrame(layout); return; }
+    if(k==="+"||k==="="){ S.fontScale=Math.min(2.4,S.fontScale+0.12); document.documentElement.style.setProperty("--fs",S.fontScale); requestAnimationFrame(layout); save(); return; }
+    if(k==="-"||k==="_"){ S.fontScale=Math.max(0.5,S.fontScale-0.12); document.documentElement.style.setProperty("--fs",S.fontScale); requestAnimationFrame(layout); save(); return; }
+    if(k==="f"||k==="F"){ toggleFs(); return; }
+    if(k==="?"||k==="h"||k==="H"){ $("#help").classList.toggle("hidden"); return; }
+  });
+  function toggleFs(){ if(!document.fullscreenElement) document.documentElement.requestFullscreen?.(); else document.exitFullscreen?.(); }
+  window.addEventListener("resize",()=>requestAnimationFrame(layout));
+
+  // ---------- form <-> state ----------
+  function readForm(){
+    S.lyricsText=$("#lyricsInput").value;
+    S.tabsText=$("#tabsInput").value;
+    S.bpm=parseFloat($("#bpm").value)||120;
+    S.bpl=parseFloat($("#bpl").value)||4;
+    S.songLen=$("#songLen").value;
+    S.showChords=$("#chordTgl").checked;
+  }
+  function writeForm(){
+    $("#lyricsInput").value=S.lyricsText;
+    $("#tabsInput").value=S.tabsText;
+    $("#bpm").value=S.bpm; $("#bpl").value=S.bpl;
+    $("#songLen").value=S.songLen||"";
+    $("#chordTgl").checked=S.showChords;
+    setSync(S.sync,true);
+    if(S.nextNote!=null) $("#nextMap").textContent="note "+S.nextNote;
+    if(S.prevNote!=null) $("#prevMap").textContent="note "+S.prevNote;
+  }
+  function setSync(mode,silent){
+    S.sync=mode;
+    [...$("#syncSeg").children].forEach(b=>b.classList.toggle("active",b.dataset.sync===mode));
+    $("#autoOpts").classList.toggle("hidden",mode!=="auto");
+    $("#tempoOpts").classList.toggle("hidden",mode!=="tempo");
+    $("#manualNote").classList.toggle("hidden",mode!=="manual");
+    $("#clockNote").classList.toggle("hidden",mode!=="midiclock");
+    if(mode==="auto"){ loadTiming(); updCalStatus(); }
+    if(!silent) save();
+  }
+
+  // ---------- persistence ----------
+  function save(){ try{ readForm(); localStorage.setItem("lyricsync.v1", JSON.stringify(S)); }catch(e){} }
+  function shareState(force){
+    if(location.protocol==="file:") return;
+    const now=performance.now();
+    if(!force && now-lastStateShare<500) return;
+    lastStateShare=now;
+    const payload={
+      lyricsText:S.lyricsText,
+      tabsText:S.tabsText,
+      sync:S.sync,
+      songLen:S.songLen
+    };
+    fetch("/state",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)}).catch(()=>{});
+  }
+  function playbackSeconds(){
+    if(S.sync==="auto"){
+      if(calibrating && calStartPerf) return (performance.now()-calStartPerf)/1000;
+      if(autoRunning) return (performance.now()-autoStartPerf)/1000;
+      return timing && timing.times ? (timing.times[cur]||0) : 0;
+    }
+    if(S.sync==="tempo") return songBeat*(60/(S.bpm||120));
+    return timing && timing.times ? (timing.times[cur]||0) : cur;
+  }
+  function sharePlayback(){
+    if(location.protocol==="file:" || $("#perform").classList.contains("hidden")) return;
+    const now=performance.now();
+    const running=Boolean(playing || autoRunning || midiRunning || calibrating);
+    const seconds=playbackSeconds();
+    const sig=`${cur}:${running}:${S.sync}:${Math.round(seconds*2)}`;
+    if(now-lastSyncShare<450 && sig===lastSyncSig) return;
+    lastSyncShare=now; lastSyncSig=sig;
+    fetch("/sync",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({active:cur,running,seconds,sync:S.sync})}).catch(()=>{});
+  }
+  function load(){
+    try{ const j=localStorage.getItem("lyricsync.v1"); if(j) Object.assign(S, JSON.parse(j)); }catch(e){}
+    writeForm();
+  }
+
+  // ---------- search links ----------
+  function openSite(site){
+    const q=$("#searchQ").value.trim(); if(!q){ $("#searchQ").focus(); return; }
+    const urls={
+      genius:"https://genius.com/search?q="+enc(q),
+      azlyrics:"https://search.azlyrics.com/search.php?q="+enc(q),
+      lyrics:"https://www.lyrics.com/serp.php?st="+enc(q)+"&qtype=1",
+      google:"https://www.google.com/search?q="+enc(q+" lyrics")
+    };
+    window.open(urls[site],"_blank","noopener");
+  }
+
+  // ---------- wire up ----------
+  $("#goPerform").onclick=goPerform;
+  $("#openSinger").onclick=()=>{ readForm(); save(); shareState(true); window.open("singer.html","_blank","noopener"); };
+  $("#exitBtn").onclick=goEdit;
+  $("#startStopBtn").onclick=()=>{ if(calibrating){ if(!calStartPerf) calMark0(); else calTapLine(); } else autoToggle(); };
+  $("#calibrateBtn").onclick=calToggle;
+  $("#evenBtn").onclick=()=>{ if(!lyricEls.length){ renderStage(); } spreadEvenly(); buildTimingEditor(); };
+  $("#editTimingBtn").onclick=()=>{ const ed=$("#timingEditor"); const hidden=ed.classList.contains("hidden"); if(hidden){ loadTiming(); buildTimingEditor(); } ed.classList.toggle("hidden"); };
+  $("#clearTimingBtn").onclick=()=>{ try{ localStorage.removeItem(songKey()); }catch(e){} timing=null; updCalStatus(); $("#timingEditor").classList.add("hidden"); };
+  $("#connectMidi").onclick=connectMidi;
+  $("#midiPort").onchange=bindPort;
+  $("#helpBtn").onclick=()=>$("#help").classList.remove("hidden");
+  $("#helpClose").onclick=()=>$("#help").classList.add("hidden");
+  $("#syncSeg").addEventListener("click",e=>{ const b=e.target.closest("button"); if(b) setSync(b.dataset.sync); });
+  $("#chordTgl").addEventListener("change",save);
+  ["bpm","bpl","songLen","lyricsInput","tabsInput","searchQ"].forEach(id=>$("#"+id).addEventListener("input",()=>{clearTimeout(window.__sv);window.__sv=setTimeout(()=>{ save(); shareState(); },400);}));
+  document.querySelectorAll(".searchRow .btn[data-site]").forEach(b=>b.onclick=()=>openSite(b.dataset.site));
+  $("#learnNext").onclick=()=>{ learnMode="next"; $("#learnNext").classList.add("primary"); $("#nextMap").textContent="press a key…"; };
+  $("#learnPrev").onclick=()=>{ learnMode="prev"; $("#learnPrev").classList.add("primary"); $("#prevMap").textContent="press a key…"; };
+  $("#clearBtn").onclick=()=>{ if(confirm("Clear lyrics, tabs and settings?")){ localStorage.removeItem("lyricsync.v1"); location.reload(); } };
+  $("#exportBtn").onclick=()=>{ save(); loadTiming(); const out=Object.assign({}, S, {_timing:timing}); const blob=new Blob([JSON.stringify(out,null,2)],{type:"application/json"}); const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="lyricsync-set.json"; a.click(); };
+  $("#importBtn").onclick=()=>$("#importFile").click();
+  $("#importFile").onchange=e=>{ const f=e.target.files[0]; if(!f)return; const r=new FileReader(); r.onload=()=>{ try{ const obj=JSON.parse(r.result); const t=obj._timing; delete obj._timing; Object.assign(S,obj); writeForm(); save(); if(t){ timing=t; saveTiming(); updCalStatus(); } }catch(err){ alert("Bad file"); } }; r.readAsText(f); };
+
+  // secure-context guidance
+  function checkSecure(){
+    const b=$("#secureBanner");
+    const safari=/^((?!chrome|android|crios|edg).)*safari/i.test(navigator.userAgent);
+    if(!("requestMIDIAccess" in navigator)){
+      b.classList.remove("hidden");
+      b.innerHTML = safari
+        ? "<b>Safari doesn't support Web MIDI.</b> Open this file in <b>Google Chrome</b> (or Edge) to use MIDI. Everything else works in any browser."
+        : "<b>Web MIDI isn't available here.</b> For MIDI control, run this from <span class='kv'>http://localhost</span> in Chrome — e.g. <span class='kv'>python3 -m http.server</span> in this folder, then open <span class='kv'>http://localhost:8000/lyricsync.html</span>. <code>file://</code> blocks MIDI for security.";
+    } else if(!window.isSecureContext){
+      b.classList.remove("hidden");
+      b.innerHTML="<b>MIDI needs a secure context.</b> Opening via <span class='kv'>file://</span> usually blocks it — run <span class='kv'>python3 -m http.server</span> in this folder and open <span class='kv'>http://localhost:8000/lyricsync.html</span> in Chrome. Paste/tempo/keyboard control work regardless.";
+    }
+  }
+
+  // ---------- network remote (iPhone tap pedal over Wi-Fi, via serve.py) ----------
+  function setupRemote(){
+    if(location.protocol==="file:") return;          // needs the serve.py relay
+    let es;
+    function connect(){
+      try{ es=new EventSource("/events"); }catch(_){ return; }
+      es.onopen=()=>{ $("#perfMidi").textContent="remote ✓"; setMidiStatus("on","phone remote ready"); };
+      es.onmessage=e=>{
+        let m; try{ m=JSON.parse(e.data); }catch(_){ return; }
+        if(m.dir==="next") advance(1);
+        else if(m.dir==="prev") advance(-1);
+        else if(m.dir==="restart") restart();
+        else if(m.dir==="phrase") onPhrase();
+        else if(m.dir==="startstop"){
+          if(calibrating){ if(!calStartPerf) calMark0(); else calTapLine(); }
+          else if(S.sync==="auto") autoToggle();
+          else if(S.sync==="tempo") (playing?pause():play());
+          else advance(1);
+        }
+      };
+      es.onerror=()=>{ /* EventSource auto-reconnects */ };
+    }
+    connect();
+  }
+
+  load(); checkSecure(); setupRemote();
+})();
+</script>
+</body>
+</html>

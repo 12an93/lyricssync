@@ -1,0 +1,705 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>LyricSync Singer Pitch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0c0e12; --panel:#161a21; --panel2:#1d222b; --line:#2a313c;
+    --text:#eceef2; --dim:#9aa3b0; --faint:#5a626e;
+    --accent:#ffb454; --chord:#56d0c4; --section:#7c8696;
+    --danger:#ff6b6b; --good:#7ddc8a;
+    --ui:'Archivo',system-ui,sans-serif;
+    --mono:'JetBrains Mono',ui-monospace,monospace;
+    --display:'Bricolage Grotesque',system-ui,sans-serif;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden}
+  body{background:#070809;color:var(--text);font-family:var(--ui);-webkit-font-smoothing:antialiased}
+  button,textarea,input{font-family:inherit}
+  .hidden{display:none!important}
+  .btn{
+    background:var(--panel2); color:var(--text); border:1px solid var(--line);
+    padding:9px 13px; border-radius:9px; cursor:pointer; font-weight:700; font-size:13px;
+    white-space:nowrap; text-decoration:none; display:inline-flex; align-items:center; justify-content:center;
+  }
+  .btn.primary{background:var(--accent);color:#1a1206;border-color:var(--accent)}
+  .btn.good{background:var(--good);color:#071808;border-color:var(--good)}
+  .btn.ghost{background:transparent}
+  .pill{display:inline-block;background:#0e1116;border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:12px;color:var(--dim)}
+  .logo{font-family:var(--display);font-weight:800;font-size:18px;letter-spacing:-.3px}
+  .logo span{color:var(--accent)}
+  #app{height:100%;display:flex;flex-direction:column;background:#070809}
+  #bar{
+    display:flex;align-items:center;gap:9px;padding:max(10px,env(safe-area-inset-top)) 12px 10px;
+    color:var(--dim);font-size:13px;border-bottom:1px solid #161a21;flex-shrink:0;background:#070809;
+  }
+  #bar .spacer{flex:1}
+  #stage{
+    flex:1;position:relative;overflow:hidden;
+    mask-image:linear-gradient(to bottom, transparent 0%, #000 15%, #000 85%, transparent 100%);
+    -webkit-mask-image:linear-gradient(to bottom, transparent 0%, #000 15%, #000 85%, transparent 100%);
+  }
+  #scroller{position:absolute;left:0;right:0;top:0;padding:0 6vw;transition:transform .35s cubic-bezier(.22,.61,.36,1);will-change:transform}
+  .lrow{padding:1.45vh 0;text-align:center;line-height:1.18}
+  .lrow.lyric .line{display:flex;flex-wrap:wrap;justify-content:center;gap:0 .28em}
+  .ck{display:inline-flex;flex-direction:column;align-items:flex-start}
+  .cd{font-family:var(--mono);font-weight:700;color:var(--chord);font-size:.42em;line-height:1;height:.5em;margin-bottom:.12em;letter-spacing:.5px}
+  .tx{white-space:pre-wrap}
+  .lrow.lyric{font-family:var(--ui);font-weight:800;font-size:calc(1.85rem * var(--fs));color:#4a525f;transition:color .3s,opacity .3s;letter-spacing:-.5px}
+  .lrow.lyric.is-next{color:#828b98}
+  .lrow.lyric.is-current{color:var(--accent)}
+  .lrow.section{font-family:var(--mono);font-weight:700;text-transform:uppercase;letter-spacing:2px;font-size:calc(.8rem * var(--fs));color:var(--section);padding:2.4vh 0 .6vh}
+  .lrow.blank{height:2.4vh}
+  .empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#3a424f;font-size:18px;font-weight:700;text-align:center;padding:24px}
+  #pitchPanel{flex-shrink:0;border-top:1px solid #161a21;background:#0a0c10;padding:12px 14px max(12px,env(safe-area-inset-bottom));max-height:45vh;overflow:auto}
+  .read{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:end}
+  .lbl{font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:2px;color:var(--section);margin-bottom:5px}
+  #voiceNote{font-family:var(--display);font-weight:800;font-size:64px;line-height:.9;color:var(--text);letter-spacing:-1px}
+  #verdict{align-self:center;font-weight:800}
+  #verdict.good{border-color:#2a6235;color:var(--good);background:#10261a}
+  #verdict.warn{border-color:#6b4a1a;color:#ffd9a0;background:#2a1f10}
+  #verdict.bad{border-color:#642525;color:#ffb6b6;background:#2a1111}
+  .meterwrap{margin-top:12px;height:26px;border-radius:8px;background:#070809;position:relative;overflow:hidden;border:1px solid #2a313c}
+  #pitchBand{position:absolute;inset:0;background:linear-gradient(90deg,#321515,#302716 31%,#15301b 47%,#15301b 53%,#302716 69%,#321515)}
+  #needle{position:absolute;top:-2px;bottom:-2px;width:3px;background:var(--accent);left:50%;box-shadow:0 0 10px var(--accent);transition:left .08s linear}
+  .meterlabel{display:flex;justify-content:space-between;font-family:var(--mono);font-size:11px;color:var(--dim);margin-top:6px}
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+  .metric{background:#0e1116;border:1px solid var(--line);border-radius:10px;padding:9px;min-width:0}
+  .metric b{display:block;font-size:16px;overflow-wrap:anywhere}
+  .controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .statusline{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  details{margin-top:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden}
+  summary{list-style:none;cursor:pointer;padding:12px 13px;font-weight:800}
+  summary::-webkit-details-marker{display:none}
+  .setup{border-top:1px solid var(--line);padding:12px;display:grid;gap:10px}
+  label.fld{display:block;font-size:12px;color:var(--dim);font-weight:700;margin-bottom:6px}
+  textarea,input[type=text],input[type=file]{
+    width:100%;background:#0e1116;border:1px solid var(--line);color:var(--text);
+    border-radius:10px;padding:10px 11px;font-size:13px;resize:vertical;font-family:var(--mono);line-height:1.45;
+  }
+  textarea{min-height:94px}
+  audio{width:100%;height:38px}
+  .hint{margin:0;color:var(--dim);font-size:12px;line-height:1.5}
+  @media (max-width:430px){
+    #bar{gap:7px}
+    #bar .logo{font-size:16px}
+    #voiceNote{font-size:56px}
+    .grid{grid-template-columns:1fr 1fr}
+    .btn{padding:8px 10px}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="bar">
+    <div class="logo">Lyric<span>Sync</span> Singer</div>
+    <span id="source" class="pill">local</span>
+    <span class="spacer"></span>
+    <a class="btn ghost" href="lyricsync.html">Edit</a>
+  </div>
+  <div id="stage">
+    <div id="scroller"></div>
+    <div id="emptyMsg" class="empty hidden">Open the main LyricSync page, paste lyrics, then tap Singer pitch.</div>
+  </div>
+  <div id="pitchPanel">
+    <div class="read">
+      <div>
+        <div class="lbl">Voice</div>
+        <div id="voiceNote">--</div>
+      </div>
+      <div id="verdict" class="pill">mic off</div>
+    </div>
+    <div class="meterwrap"><div id="pitchBand"></div><div id="needle"></div></div>
+    <div class="meterlabel"><span>flat</span><span>center</span><span>sharp</span></div>
+    <div class="grid">
+      <div class="metric"><div class="lbl">Target</div><b id="targetNote">--</b></div>
+      <div class="metric"><div class="lbl">Reference</div><b id="referenceNote">--</b></div>
+      <div class="metric"><div class="lbl">Offset</div><b id="cents">--</b></div>
+      <div class="metric"><div class="lbl">Score</div><b id="score">--%</b></div>
+    </div>
+    <div class="controls">
+      <button class="btn good" id="micBtn">Start mic</button>
+      <button class="btn" id="syncBtn">Sync lyrics</button>
+      <button class="btn" id="prevBtn">‹ Prev</button>
+      <button class="btn primary" id="nextBtn">Next ›</button>
+      <button class="btn" id="setTargetBtn">Use note</button>
+      <button class="btn" id="useRefBtn">Use ref</button>
+    </div>
+    <details>
+      <summary>Reference song</summary>
+      <div class="setup">
+        <div>
+          <label class="fld">Original audio file</label>
+          <input id="referenceFile" type="file" accept="audio/*">
+        </div>
+        <audio id="referenceAudio" controls preload="metadata" playsinline webkit-playsinline></audio>
+        <p class="hint">Audio files loaded here can be analyzed. Vocal or guide-melody stems work best; full mixes can confuse pitch detection. YouTube, Apple Music, Spotify, VLC, GarageBand, and Logic audio cannot be read directly by this browser.</p>
+        <div class="controls">
+          <button class="btn" id="followRefBtn">Follow ref off</button>
+          <button class="btn primary" id="markTimingBtn">Mark line</button>
+          <button class="btn" id="clearTimingBtn">Clear timing</button>
+        </div>
+        <div class="statusline">
+          <span id="timingStatus" class="pill">no timing saved</span>
+          <span class="pill">marks save for this song</span>
+        </div>
+      </div>
+    </details>
+    <details>
+      <summary>Pitch targets</summary>
+      <div class="setup">
+        <div>
+          <label class="fld">One target note or note group per lyric line</label>
+          <textarea id="targetsInput" placeholder="C4&#10;D4 F4&#10;E4"></textarea>
+        </div>
+        <div>
+          <label class="fld">Lyrics fallback</label>
+          <textarea id="lyricsInput" placeholder="Only needed if you open this page by itself."></textarea>
+        </div>
+        <div class="controls">
+          <button class="btn primary" id="applyBtn">Apply</button>
+          <button class="btn" id="clearScoreBtn">Clear score</button>
+        </div>
+      </div>
+    </details>
+    <details>
+      <summary>Song export</summary>
+      <div class="setup">
+        <p class="hint">Exports the lyrics, saved target notes, and reference timing marks. The audio file itself is not included.</p>
+        <div class="controls">
+          <button class="btn primary" id="exportSongBtn">Export song JSON</button>
+          <button class="btn" id="importSongBtn">Import song JSON</button>
+          <input id="importSongFile" class="hidden" type="file" accept=".json,application/json">
+        </div>
+        <div class="statusline">
+          <span id="exportStatus" class="pill">ready</span>
+          <span id="songKeyLabel" class="pill">song key --</span>
+        </div>
+      </div>
+    </details>
+  </div>
+</div>
+
+<script>
+"use strict";
+(function(){
+  const $=s=>document.querySelector(s);
+  const NOTE_NAMES=["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+  const NOTE_BASE={C:0,D:2,E:4,F:5,G:7,A:9,B:11};
+  const CHORD_RE=/^(N\.?C\.?|[A-G][#b]?(maj|min|m|dim|aug|sus|add|M)?\d{0,2}(\([^)]*\))?(\/[A-G][#b]?)?)$/;
+  const SECTION_RE=/^\[?\s*(intro|verse|chorus|bridge|outro|pre[- ]?chorus|hook|solo|refrain|interlude|tag|coda|ending|instrumental|break)\b[^\]]*\]?\s*:?\s*$/i;
+  const singerKey="lyricsync.singer.v2";
+  const songPrefix="lyricsync.singer.song.";
+  const mainKey="lyricsync.v1";
+  let rows=[], lyricEls=[], cur=0, pitchTargets="";
+  let audioCtx=null, analyser=null, micStream=null, buf=null, micOn=false, smoothFreq=0, latestNote="";
+  let refAudioCtx=null, refAnalyser=null, refSource=null, refBuf=null, refSmoothFreq=0, refLatest=null, refLoopRunning=false;
+  let lineTimings=[], followReference=false;
+  let score={samples:0,hits:0,sum:0};
+  let lastPitchAt=0, lastRefPitchAt=0;
+
+  const escapeHtml=s=>String(s||"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+  const isChord=t=>CHORD_RE.test(t);
+  function isChordLine(line){
+    const toks=line.trim().split(/\s+/).filter(Boolean);
+    return Boolean(toks.length && toks.length<=14 && toks.every(isChord));
+  }
+  function parse(text){
+    const out=[]; const lines=String(text||"").replace(/\r/g,"").split("\n");
+    let pendingChords=null;
+    for(const raw of lines){
+      const line=raw;
+      if(line.trim()===""){ pendingChords=null; out.push({kind:"blank"}); continue; }
+      if(SECTION_RE.test(line.trim()) && !isChordLine(line)){
+        pendingChords=null;
+        out.push({kind:"section", html:escapeHtml(line.trim().replace(/^\[|\]$/g,"").replace(/:$/,""))});
+        continue;
+      }
+      if(isChordLine(line)){ pendingChords=line; continue; }
+      let chords=[], txt="", m, last=0;
+      const re=/\[([^\]]+)\]/g;
+      while((m=re.exec(line))){
+        txt+=line.slice(last,m.index);
+        if(isChord(m[1])) chords.push({sym:m[1],idx:txt.length});
+        else txt+="["+m[1]+"]";
+        last=m.index+m[0].length;
+      }
+      txt+=line.slice(last);
+      if(pendingChords){
+        const tre=/(\S+)/g; let cm;
+        while((cm=tre.exec(pendingChords))){
+          if(!isChord(cm[1])) continue;
+          let idx=Math.min(cm.index,txt.length);
+          while(idx>0 && txt[idx-1]!==" ") idx--;
+          chords.push({sym:cm[1],idx});
+        }
+        pendingChords=null;
+      }
+      chords.sort((a,b)=>a.idx-b.idx);
+      out.push({kind:"lyric", html:buildLyric(txt,chords), text:txt});
+    }
+    while(out.length && out[0].kind==="blank") out.shift();
+    while(out.length && out[out.length-1].kind==="blank") out.pop();
+    return out;
+  }
+  function buildLyric(text,chords){
+    if(!text) text=" ";
+    if(!chords.length) return `<div class="line"><span class="ck"><span class="tx">${escapeHtml(text)}</span></span></div>`;
+    let html='<div class="line">', pos=0;
+    if(chords[0].idx>0){
+      html+=`<span class="ck"><span class="cd"></span><span class="tx">${escapeHtml(text.slice(0,chords[0].idx))}</span></span>`;
+      pos=chords[0].idx;
+    }
+    for(let i=0;i<chords.length;i++){
+      const end=(i+1<chords.length)?chords[i+1].idx:text.length;
+      html+=`<span class="ck"><span class="cd">${escapeHtml(chords[i].sym)}</span><span class="tx">${escapeHtml(text.slice(chords[i].idx,end))}</span></span>`;
+    }
+    return html+"</div>";
+  }
+  function render(){
+    rows=parse($("#lyricsInput").value);
+    const sc=$("#scroller"); sc.innerHTML=""; lyricEls=[];
+    rows.forEach(r=>{
+      const d=document.createElement("div");
+      if(r.kind==="blank") d.className="lrow blank";
+      else if(r.kind==="section"){ d.className="lrow section"; d.textContent=r.html; }
+      else { d.className="lrow lyric"; d.innerHTML=r.html; lyricEls.push(d); }
+      sc.appendChild(d);
+    });
+    $("#emptyMsg").classList.toggle("hidden", lyricEls.length>0);
+    document.documentElement.style.setProperty("--fs",1);
+    lineTimings.length=Math.min(lineTimings.length, lyricEls.length);
+    setCurrent(Math.min(cur,Math.max(0,lyricEls.length-1)),true);
+    updateTimingStatus();
+    updateSongKeyLabel();
+  }
+  function setCurrent(i,force){
+    if(!lyricEls.length) return;
+    i=Math.max(0,Math.min(lyricEls.length-1,i));
+    if(i===cur && !force) return;
+    cur=i;
+    lyricEls.forEach((el,k)=>{
+      el.classList.toggle("is-current",k===cur);
+      el.classList.toggle("is-next",k===cur+1);
+    });
+    updateTarget();
+    layout();
+    requestAnimationFrame(layout);
+  }
+  function layout(){
+    if(!lyricEls.length) return;
+    const stage=$("#stage"), el=lyricEls[cur];
+    $("#scroller").style.transform=`translateY(${stage.clientHeight/2-(el.offsetTop+el.offsetHeight/2)}px)`;
+  }
+  function targetRows(){
+    const arr=$("#targetsInput").value.split(/\r?\n/);
+    while(arr.length<lyricEls.length) arr.push("");
+    return arr;
+  }
+  function updateTarget(){
+    const notes=targetNotesForLine(cur);
+    if(notes.length) $("#targetNote").textContent=notes.map(n=>n.note).join(" ");
+    else if(referenceIsFresh()) $("#targetNote").textContent=refLatest.note;
+    else $("#targetNote").textContent="--";
+  }
+  function songHash(){
+    const text=$("#lyricsInput").value.trim();
+    let h=0;
+    for(let i=0;i<text.length;i++) h=((h<<5)-h+text.charCodeAt(i))|0;
+    return String(h);
+  }
+  function songDataKey(){ return songPrefix+songHash(); }
+  function updateSongKeyLabel(){
+    $("#songKeyLabel").textContent=$("#lyricsInput").value.trim() ? "song key "+songHash() : "song key --";
+  }
+  function normalizedTimings(){
+    return Array.from({length:lyricEls.length},(_,i)=>Number.isFinite(lineTimings[i])?lineTimings[i]:null);
+  }
+  function saveSongData(){
+    if(!$("#lyricsInput").value.trim()) return;
+    localStorage.setItem(songDataKey(),JSON.stringify({
+      pitchTargets:$("#targetsInput").value,
+      lineTimings:normalizedTimings()
+    }));
+  }
+  function loadSongData(fillOnly=false){
+    if(!$("#lyricsInput").value.trim()) return;
+    try{
+      const data=JSON.parse(localStorage.getItem(songDataKey())||"{}");
+      if(typeof data.pitchTargets==="string" && (!fillOnly || !$("#targetsInput").value.trim())) $("#targetsInput").value=data.pitchTargets;
+      if(Array.isArray(data.lineTimings) && (!fillOnly || !lineTimings.some(Number.isFinite))) {
+        lineTimings=data.lineTimings.map(v=>Number.isFinite(v)?v:null);
+      }
+    }catch(_){}
+    updateTarget();
+    updateTimingStatus();
+  }
+  function saveLocal(share){
+    pitchTargets=$("#targetsInput").value;
+    saveSongData();
+    localStorage.setItem(singerKey,JSON.stringify({
+      pitchTargets,
+      lyricsText:$("#lyricsInput").value,
+      lineTimings:normalizedTimings(),
+      followReference
+    }));
+    if(share && location.protocol!=="file:"){
+      fetch("/state",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pitchTargets,lineTimings:normalizedTimings()})}).catch(()=>{});
+    }
+  }
+  function songExportData(){
+    return {
+      app:"LyricSync",
+      type:"singer-song-data",
+      version:1,
+      exportedAt:new Date().toISOString(),
+      songKey:songHash(),
+      lyricsText:$("#lyricsInput").value,
+      pitchTargets:$("#targetsInput").value,
+      lineTimings:normalizedTimings(),
+      lyricLineCount:lyricEls.length,
+      followReference,
+    };
+  }
+  function safeFileName(){
+    const firstLine=($("#lyricsInput").value.split(/\r?\n/).find(line=>line.trim())||"lyricsync-song").trim();
+    return firstLine.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,42)||"lyricsync-song";
+  }
+  function exportSongData(){
+    render();
+    saveLocal(true);
+    const data=songExportData();
+    const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(blob);
+    a.download=safeFileName()+"-lyricsync-notes.json";
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),1200);
+    $("#exportStatus").textContent="exported";
+  }
+  function applyImportedSongData(data){
+    if(!data || data.type!=="singer-song-data") throw new Error("Not a LyricSync singer export");
+    if(typeof data.lyricsText==="string") $("#lyricsInput").value=data.lyricsText;
+    if(typeof data.pitchTargets==="string") $("#targetsInput").value=data.pitchTargets;
+    lineTimings=Array.isArray(data.lineTimings) ? data.lineTimings.map(v=>Number.isFinite(v)?v:null) : [];
+    followReference=Boolean(data.followReference);
+    render();
+    setFollowReference(followReference,false);
+    saveLocal(true);
+    clearScore();
+    $("#exportStatus").textContent="imported";
+  }
+  function importSongDataFile(file){
+    if(!file) return;
+    const reader=new FileReader();
+    reader.onload=()=>{
+      try{ applyImportedSongData(JSON.parse(reader.result)); }
+      catch(error){ $("#exportStatus").textContent="bad import"; }
+    };
+    reader.readAsText(file);
+  }
+  function applyState(state){
+    if(!state) return;
+    const previousLyrics=$("#lyricsInput").value;
+    const hasIncomingTargets=typeof state.pitchTargets==="string" && state.pitchTargets.trim();
+    const hasIncomingTimings=Array.isArray(state.lineTimings) && state.lineTimings.length;
+    if(state.lyricsText){ $("#lyricsInput").value=state.lyricsText; $("#source").textContent="main synced"; }
+    const lyricsChanged=Boolean(state.lyricsText && state.lyricsText!==previousLyrics);
+    if(lyricsChanged && !hasIncomingTargets) $("#targetsInput").value="";
+    if(lyricsChanged && !hasIncomingTimings) lineTimings=[];
+    if(hasIncomingTargets) $("#targetsInput").value=state.pitchTargets;
+    if(hasIncomingTimings) lineTimings=state.lineTimings.map(v=>Number.isFinite(v)?v:null);
+    render();
+    loadSongData(Boolean(hasIncomingTargets || hasIncomingTimings));
+    saveLocal(false);
+  }
+  async function syncState(){
+    if(location.protocol==="file:") return;
+    $("#source").textContent="syncing";
+    try{
+      const r=await fetch("/state");
+      const j=await r.json();
+      applyState(j.state);
+    }catch(_){ $("#source").textContent="offline"; }
+  }
+  function loadLocal(){
+    try{
+      const s=JSON.parse(localStorage.getItem(singerKey)||"{}");
+      if(s.pitchTargets) $("#targetsInput").value=s.pitchTargets;
+      if(s.lyricsText) $("#lyricsInput").value=s.lyricsText;
+      if(Array.isArray(s.lineTimings)) lineTimings=s.lineTimings.map(v=>Number.isFinite(v)?v:null);
+      if(typeof s.followReference==="boolean") followReference=s.followReference;
+    }catch(_){}
+    if(!$("#lyricsInput").value){
+      try{
+        const m=JSON.parse(localStorage.getItem(mainKey)||"{}");
+        if(m.lyricsText) $("#lyricsInput").value=m.lyricsText;
+      }catch(_){}
+    }
+    render();
+    loadSongData(true);
+    setFollowReference(followReference,false);
+  }
+
+  function midiToFreq(midi){ return 440*(2**((midi-69)/12)); }
+  function noteName(midi){ const pc=((midi%12)+12)%12; return NOTE_NAMES[pc]+(Math.floor(midi/12)-1); }
+  function freqToNote(freq){
+    const midiFloat=69+12*Math.log2(freq/440), midi=Math.round(midiFloat);
+    return {midi,note:noteName(midi),cents:Math.round(1200*Math.log2(freq/midiToFreq(midi)))};
+  }
+  function parseNoteToken(token){
+    const m=String(token).trim().match(/^([A-Ga-g])([#b]?)(-?\d)$/);
+    if(!m) return null;
+    const midi=(Number(m[3])+1)*12+NOTE_BASE[m[1].toUpperCase()]+(m[2]==="#"?1:m[2]==="b"?-1:0);
+    return {midi,note:noteName(midi),freq:midiToFreq(midi)};
+  }
+  function targetNotesForLine(i){
+    return (targetRows()[i]||"").split(/[,\s]+/).map(parseNoteToken).filter(Boolean);
+  }
+  function closestTarget(freq,i){
+    const notes=targetNotesForLine(i);
+    if(notes.length) {
+      return notes.map(n=>Object.assign({},n,{cents:Math.round(1200*Math.log2(freq/n.freq)), source:"manual"})).sort((a,b)=>Math.abs(a.cents)-Math.abs(b.cents))[0];
+    }
+    if(referenceIsFresh()) {
+      return Object.assign({}, refLatest, { cents:Math.round(1200*Math.log2(freq/refLatest.freq)), source:"reference" });
+    }
+    return null;
+  }
+  function referenceIsFresh(){
+    return Boolean(refLatest && performance.now()-refLatest.at<900);
+  }
+  function detectPitch(buffer,sampleRate){
+    let rms=0;
+    for(let i=0;i<buffer.length;i++) rms+=buffer[i]*buffer[i];
+    rms=Math.sqrt(rms/buffer.length);
+    if(rms<0.014) return null;
+    const minF=70,maxF=1000,minTau=Math.floor(sampleRate/maxF),maxTau=Math.min(Math.floor(sampleRate/minF),buffer.length-2);
+    const samples=Math.min(buffer.length-maxTau,2048), yin=new Float32Array(maxTau+1);
+    for(let tau=1;tau<=maxTau;tau++){
+      let sum=0;
+      for(let i=0;i<samples;i++){ const d=buffer[i]-buffer[i+tau]; sum+=d*d; }
+      yin[tau]=sum;
+    }
+    let running=0,tauEst=-1;
+    for(let tau=1;tau<=maxTau;tau++){
+      running+=yin[tau];
+      yin[tau]=running?(yin[tau]*tau)/running:1;
+      if(tau>=minTau && yin[tau]<0.12){
+        while(tau+1<=maxTau && yin[tau+1]<yin[tau]) tau++;
+        tauEst=tau; break;
+      }
+    }
+    if(tauEst<0) return null;
+    const l=yin[tauEst-1]||yin[tauEst], c=yin[tauEst], r=yin[tauEst+1]||yin[tauEst];
+    const div=l+r-2*c, better=div?tauEst+(l-r)/(2*div):tauEst;
+    const frequency=sampleRate/better;
+    return frequency>=minF && frequency<=maxF ? {frequency,clarity:Math.max(0,Math.min(1,1-c))} : null;
+  }
+  async function toggleMic(){
+    if(micOn){ stopMic(); return; }
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      setVerdict(location.protocol==="http:"?"needs https":"mic unavailable","bad"); return;
+    }
+    try{
+      micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+      audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+      if(audioCtx.state==="suspended") await audioCtx.resume();
+      const src=audioCtx.createMediaStreamSource(micStream);
+      analyser=audioCtx.createAnalyser(); analyser.fftSize=4096; analyser.smoothingTimeConstant=0;
+      buf=new Float32Array(analyser.fftSize);
+      src.connect(analyser);
+      micOn=true; $("#micBtn").textContent="Stop mic"; setVerdict("listening","");
+      requestAnimationFrame(pitchLoop);
+    }catch(e){ setVerdict((e&&e.name)==="NotAllowedError"?"mic denied":"mic error","bad"); }
+  }
+  function stopMic(){
+    micOn=false; micStream?.getTracks().forEach(t=>t.stop()); micStream=null;
+    if(audioCtx) audioCtx.close(); audioCtx=null; analyser=null; buf=null; smoothFreq=0;
+    $("#micBtn").textContent="Start mic"; $("#voiceNote").textContent="--"; $("#cents").textContent="--"; $("#needle").style.left="50%"; setVerdict("mic off","");
+  }
+  function setVerdict(text,tone){ $("#verdict").textContent=text; $("#verdict").className="pill "+(tone||""); }
+  function pitchLoop(ts){
+    if(!micOn) return;
+    if(ts-lastPitchAt>55 && analyser && buf){
+      lastPitchAt=ts; analyser.getFloatTimeDomainData(buf);
+      const p=detectPitch(buf,audioCtx.sampleRate);
+      if(!p){ $("#voiceNote").textContent="--"; $("#cents").textContent="--"; setVerdict("no voice",""); }
+      else{
+        smoothFreq=smoothFreq?smoothFreq*.72+p.frequency*.28:p.frequency;
+        const v=freqToNote(smoothFreq), target=closestTarget(smoothFreq,cur);
+        latestNote=v.note; $("#voiceNote").textContent=v.note;
+        const cents=target?target.cents:v.cents, abs=Math.abs(cents);
+        $("#cents").textContent=(cents>0?"+":"")+cents+" cents";
+        $("#needle").style.left=(50+(Math.max(-80,Math.min(80,cents))/160)*100)+"%";
+        if(!target) setVerdict("tracking","");
+        else if(abs<=18) setVerdict("right note","good");
+        else if(abs<=35) setVerdict(cents<0?"flat":"sharp","warn");
+        else setVerdict(cents<0?"false flat":"false sharp","bad");
+        if(target){ score.samples++; score.sum+=abs; if(abs<=30) score.hits++; updateScore(); }
+      }
+    }
+    requestAnimationFrame(pitchLoop);
+  }
+  function updateScore(){ $("#score").textContent=score.samples?Math.round(score.hits/score.samples*100)+"%":"--%"; }
+  function clearScore(){ score={samples:0,hits:0,sum:0}; updateScore(); }
+  function useDetectedNote(){
+    if(!latestNote) return;
+    const rows=targetRows(); rows[cur]=latestNote; $("#targetsInput").value=rows.join("\n"); updateTarget(); saveLocal(true);
+  }
+  function useReferenceNote(){
+    if(!referenceIsFresh()) return;
+    const rows=targetRows(); rows[cur]=refLatest.note; $("#targetsInput").value=rows.join("\n"); updateTarget(); saveLocal(true);
+  }
+  function finiteTimingCount(){
+    return lineTimings.filter(Number.isFinite).length;
+  }
+  function hasUsableTiming(){
+    return finiteTimingCount()>=2;
+  }
+  function updateTimingStatus(){
+    const count=finiteTimingCount();
+    const status=count ? `${count}/${lyricEls.length} timing marks saved` : "no timing saved";
+    $("#timingStatus").textContent=followReference ? `following ref · ${status}` : status;
+    $("#followRefBtn").textContent=followReference ? "Follow ref on" : "Follow ref off";
+  }
+  function setFollowReference(on,save=true){
+    followReference=Boolean(on);
+    updateTimingStatus();
+    if(save) saveLocal(false);
+  }
+  function lineForReferenceTime(seconds){
+    let idx=0;
+    for(let i=0;i<lineTimings.length;i++){
+      if(Number.isFinite(lineTimings[i]) && lineTimings[i]<=seconds+0.04) idx=i;
+    }
+    return idx;
+  }
+  function followReferenceTime(){
+    const audio=$("#referenceAudio");
+    if(followReference && hasUsableTiming() && audio.src) setCurrent(lineForReferenceTime(audio.currentTime||0));
+  }
+  function markReferenceLine(){
+    const audio=$("#referenceAudio");
+    if(!audio.src) return;
+    const marked=cur;
+    lineTimings[marked]=Math.max(0,audio.currentTime||0);
+    if(referenceIsFresh()){
+      const rows=targetRows();
+      if(!rows[marked].trim()){
+        rows[marked]=refLatest.note;
+        $("#targetsInput").value=rows.join("\n");
+      }
+    }
+    saveLocal(true);
+    updateTarget();
+    updateTimingStatus();
+    if(marked<lyricEls.length-1) setCurrent(marked+1);
+  }
+  function clearReferenceTiming(){
+    lineTimings=[];
+    setFollowReference(false,false);
+    saveLocal(true);
+    updateTimingStatus();
+  }
+  async function ensureReferenceAnalyser(){
+    const audio=$("#referenceAudio");
+    if(!audio.src) return false;
+    if(!refAudioCtx) refAudioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    if(refAudioCtx.state==="suspended") await refAudioCtx.resume();
+    if(!refAnalyser){
+      refAnalyser=refAudioCtx.createAnalyser();
+      refAnalyser.fftSize=4096;
+      refAnalyser.smoothingTimeConstant=0;
+      refBuf=new Float32Array(refAnalyser.fftSize);
+    }
+    if(!refSource){
+      refSource=refAudioCtx.createMediaElementSource(audio);
+      refSource.connect(refAnalyser);
+      refAnalyser.connect(refAudioCtx.destination);
+    }
+    if(!refLoopRunning){
+      refLoopRunning=true;
+      requestAnimationFrame(referenceLoop);
+    }
+    return true;
+  }
+  function referenceLoop(ts){
+    if(!refLoopRunning) return;
+    const audio=$("#referenceAudio");
+    if(refAnalyser && refBuf && !audio.paused && !audio.ended && ts-lastRefPitchAt>70){
+      lastRefPitchAt=ts;
+      refAnalyser.getFloatTimeDomainData(refBuf);
+      const p=detectPitch(refBuf,refAudioCtx.sampleRate);
+      if(p){
+        refSmoothFreq=refSmoothFreq?refSmoothFreq*.7+p.frequency*.3:p.frequency;
+        const note=freqToNote(refSmoothFreq);
+        refLatest={note:note.note,midi:note.midi,freq:midiToFreq(note.midi), at:performance.now()};
+        $("#referenceNote").textContent=refLatest.note;
+      } else if(!referenceIsFresh()){
+        refLatest=null;
+        $("#referenceNote").textContent="--";
+      }
+      updateTarget();
+    }
+    followReferenceTime();
+    requestAnimationFrame(referenceLoop);
+  }
+  function loadReferenceFile(){
+    const [file]=$("#referenceFile").files;
+    if(!file) return;
+    const audio=$("#referenceAudio");
+    if(audio.src) URL.revokeObjectURL(audio.src);
+    audio.src=URL.createObjectURL(file);
+    refSmoothFreq=0; refLatest=null;
+    $("#referenceNote").textContent="--";
+    if(hasUsableTiming()) setFollowReference(true,false);
+    updateTarget();
+    updateTimingStatus();
+  }
+  function connectEvents(){
+    if(location.protocol==="file:" || !("EventSource" in window)) return;
+    const es=new EventSource("/events");
+    es.onopen=()=>$("#source").textContent="connected";
+    es.onmessage=e=>{
+      let m; try{ m=JSON.parse(e.data); }catch(_){ return; }
+      if(m.dir==="state") applyState(m.state);
+      else if(m.dir==="sync" && m.playback && !followReference) setCurrent(m.playback.active||0);
+      else if(m.dir==="next") setCurrent(cur+1);
+      else if(m.dir==="prev") setCurrent(cur-1);
+      else if(m.dir==="restart") setCurrent(0);
+    };
+  }
+
+  $("#micBtn").onclick=toggleMic;
+  $("#syncBtn").onclick=syncState;
+  $("#prevBtn").onclick=()=>setCurrent(cur-1);
+  $("#nextBtn").onclick=()=>setCurrent(cur+1);
+  $("#setTargetBtn").onclick=useDetectedNote;
+  $("#useRefBtn").onclick=useReferenceNote;
+  $("#applyBtn").onclick=()=>{ render(); loadSongData(); saveLocal(true); clearScore(); };
+  $("#targetsInput").addEventListener("input",()=>{ updateTarget(); saveLocal(true); clearScore(); });
+  $("#referenceFile").addEventListener("change",loadReferenceFile);
+  $("#referenceAudio").addEventListener("play",()=>{ ensureReferenceAnalyser().catch(()=>{ $("#referenceNote").textContent="audio error"; }); });
+  $("#referenceAudio").addEventListener("timeupdate",followReferenceTime);
+  $("#followRefBtn").onclick=()=>setFollowReference(!followReference);
+  $("#markTimingBtn").onclick=markReferenceLine;
+  $("#clearTimingBtn").onclick=clearReferenceTiming;
+  $("#clearScoreBtn").onclick=clearScore;
+  $("#exportSongBtn").onclick=exportSongData;
+  $("#importSongBtn").onclick=()=>$("#importSongFile").click();
+  $("#importSongFile").addEventListener("change",e=>{ importSongDataFile(e.target.files[0]); e.target.value=""; });
+  window.addEventListener("resize",()=>requestAnimationFrame(layout));
+
+  loadLocal(); connectEvents(); syncState(); updateScore();
+})();
+</script>
+</body>
+</html>

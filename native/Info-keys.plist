@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  These two keys MUST be present or the app crashes the moment it asks for
+  the microphone / speech recognition. In Xcode you can either:
+   (a) select the app target → Info tab → add both rows, or
+   (b) replace the generated Info.plist with these keys merged in.
+-->
+<plist version="1.0">
+<dict>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>LyricSync listens to your performance to follow along with the lyrics.</string>
+    <key>NSSpeechRecognitionUsageDescription</key>
+    <string>LyricSync matches recognized words to your lyrics to auto-scroll.</string>
+</dict>
+</plist>

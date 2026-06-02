@@ -34,23 +34,32 @@ git clone https://github.com/12an93/lyricssync.git
 cd lyricssync
 
 # 2. run the relay from the repo folder
-python3 serve.py            # or: python3 serve.py 8080  to use another port
+python3 serve.py            # HTTPS on port 8000 (needed for the phone mic)
+                            # python3 serve.py 8080   → custom port
+                            # python3 serve.py --http  → plain HTTP, buttons only
 ```
 
-It prints two URLs:
+It prints two URLs (HTTPS by default):
 
 ```
 Teleprompter — open in Chrome on this Mac:
-    http://localhost:8000/lyricsync.html
+    https://localhost:8000/lyricsync.html
 
 Phone remote — open in Safari on your iPhone (same Wi-Fi):
-    http://192.168.x.x:8000/remote.html
+    https://192.168.x.x:8000/remote.html
 ```
 
 3. Open the **teleprompter** URL in Chrome, paste your lyrics, hit **Perform**.
 4. (Optional) Open the **phone remote** URL on your iPhone — must be on the **same Wi-Fi**,
    and use the `192.168.x.x` address, not `localhost`. The teleprompter shows `remote ✓`
    when the phone connects.
+
+> **Why HTTPS?** iOS Safari blocks microphone access on plain `http://`, so *Listen & follow*
+> needs HTTPS. `serve.py` auto-generates a self-signed certificate (via `openssl`, preinstalled
+> on macOS) and writes `lyricsync-cert.pem` / `lyricsync-key.pem` in the folder. The first time
+> you open each URL you'll see a "Not Private" warning — tap **Show Details → visit / proceed**.
+> That's expected for a self-signed cert on your own network. The NEXT/PREV/START **buttons**
+> work over plain HTTP too; only the mic needs HTTPS.
 
 > You can also just double-click `lyricsync.html` to open it as a file — paste, tempo,
 > keyboard, and calibration all work. You only need `serve.py` for the **phone remote**
@@ -73,6 +82,27 @@ Pick one in the editor under **Sync mode**.
   - **Edit timings**: a table of every line's start time you can hand-tweak afterward.
 - **Tempo** — a self-running clock (BPM × beats-per-line). Approximate; drifts on uneven phrasing.
 - **MIDI clock** — follows incoming MIDI clock + Start/Stop (see the GarageBand note below).
+
+### Listen & follow (phone mic, experimental)
+
+The **phone remote** has a *Listen & follow* panel. The phone listens through its mic,
+shows a live level meter, and detects when a **new vocal phrase starts after a gap**. Each
+detection sends a "phrase" nudge to the teleprompter.
+
+It's designed as **calibration-leads, voice-corrects**: your recorded timing drives the
+scroll, and a detected phrase only nudges the line forward when the timeline says you're
+already lagging — it never lets the mic jump ahead of the plan. So in a noisy room it
+degrades gracefully to plain calibrated playback.
+
+Tuning, right on the phone:
+- **Sensitivity** — gain on the meter so quiet vocals still register.
+- **Threshold** — drag the orange line just above the room's noise floor.
+- **Gap (ms)** — how much silence counts as a break between phrases.
+
+Honest limit: if the mic hears the whole room (vocal + backing track from speakers), it
+can't separate your voice from the drums and will over-trigger. It works cleanly when the
+mic mostly hears the **vocal** (phone near you, monitoring on headphones). Use the live
+meter to find what works in your setup.
 
 Timing is saved per song automatically (keyed to the lyrics) and is included when you
 **Export** a set to `.json`.
