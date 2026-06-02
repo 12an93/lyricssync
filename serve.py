@@ -23,7 +23,7 @@ Then:
     Teleprompter (this Mac):  the URL printed as 'localhost'
     Phone (same Wi-Fi):       the URL printed as 'phone remote'
 """
-import http.server, socketserver, threading, queue, json, os, sys, socket
+import http.server, socketserver, threading, queue, json, os, sys, socket, time
 
 _port_args = [a for a in sys.argv[1:] if not a.startswith("--")]
 PORT = int(_port_args[0]) if _port_args else 8000
@@ -138,6 +138,19 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if self.path.split("?")[0] == "/state":
             json_response(self, {"ok": True, "state": state_snapshot()})
             return
+        if self.path.split("?")[0] == "/health":
+            with _lock:
+                client_count = len(_clients)
+            json_response(self, {
+                "ok": True,
+                "app": "LyricSync",
+                "lanIp": lan_ip(),
+                "port": PORT,
+                "clientIp": self.client_address[0],
+                "eventClients": client_count,
+                "stateUpdated": state_snapshot().get("updated", 0),
+            })
+            return
         # default: serve a static file (lyricsync.html, remote.html, etc.)
         return super().do_GET()
 
@@ -183,30 +196,69 @@ def lan_ip() -> str:
 def ensure_cert(ip: str):
     """Return (certfile, keyfile) for HTTPS, generating a self-signed cert
     via openssl (preinstalled on macOS) if needed. Returns None on failure."""
-    import subprocess
+    import ssl, subprocess, tempfile
     cert = os.path.join(DIRECTORY, "lyricsync-cert.pem")
     key = os.path.join(DIRECTORY, "lyricsync-key.pem")
-    if os.path.exists(cert) and os.path.exists(key):
+
+    def cert_matches_current_ip():
+        if not (os.path.exists(cert) and os.path.exists(key)):
+            return False
+        try:
+            info = ssl._ssl._test_decode_cert(cert)
+            expires = ssl.cert_time_to_seconds(info.get("notAfter", ""))
+            if expires < time.time() + 86400:
+                return False
+            sans = info.get("subjectAltName", ())
+            dns = {value for kind, value in sans if kind == "DNS"}
+            ips = {value for kind, value in sans if kind == "IP Address"}
+            return "localhost" in dns and "127.0.0.1" in ips and ip in ips
+        except Exception:
+            return False
+
+    if cert_matches_current_ip():
         return cert, key
-    # Try openssl with a SAN covering localhost + the LAN IP so the phone accepts it.
-    san = f"subjectAltName=DNS:localhost,IP:127.0.0.1,IP:{ip}"
+
+    cfg_path = None
     try:
+        with tempfile.NamedTemporaryFile("w", delete=False) as cfg:
+            cfg_path = cfg.name
+            cfg.write(f"""[req]
+distinguished_name=req_distinguished_name
+x509_extensions=v3_req
+prompt=no
+[req_distinguished_name]
+CN=LyricSync
+[v3_req]
+subjectAltName=@alt_names
+[alt_names]
+DNS.1=localhost
+IP.1=127.0.0.1
+IP.2={ip}
+""")
         subprocess.run(
             ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
-             "-keyout", key, "-out", cert, "-days", "825",
-             "-subj", "/CN=LyricSync", "-addext", san],
+             "-keyout", key, "-out", cert, "-days", "825", "-sha256",
+             "-config", cfg_path],
             check=True, capture_output=True)
         return cert, key
     except Exception:
-        # Older openssl without -addext: retry without the SAN.
+        # Older OpenSSL/LibreSSL fallback.
+        san = f"subjectAltName=DNS:localhost,IP:127.0.0.1,IP:{ip}"
         try:
             subprocess.run(
                 ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
-                 "-keyout", key, "-out", cert, "-days", "825", "-subj", "/CN=LyricSync"],
+                 "-keyout", key, "-out", cert, "-days", "825",
+                 "-subj", "/CN=LyricSync", "-addext", san],
                 check=True, capture_output=True)
             return cert, key
         except Exception:
             return None
+    finally:
+        if cfg_path:
+            try:
+                os.unlink(cfg_path)
+            except OSError:
+                pass
 
 if __name__ == "__main__":
     ip = lan_ip()
@@ -233,10 +285,15 @@ if __name__ == "__main__":
     print(f"      {scheme}://{ip}:{PORT}/remote.html\n")
     print(f"  Singer pitch view — open on the phone if you want note feedback:")
     print(f"      {scheme}://{ip}:{PORT}/singer.html\n")
+    print(f"  Connection test — open this on the phone if pages do not load:")
+    print(f"      {scheme}://{ip}:{PORT}/health\n")
     if scheme == "https":
         print("  First time on each device you'll see a security warning for the")
         print("  self-signed certificate — tap Show Details → visit / proceed. This is")
         print("  expected on a home network and is required for the microphone to work.\n")
+    print("  If the iPhone still cannot open the IP URL: check that it is on the same")
+    print("  Wi-Fi, that you used the printed 192.168.x.x URL, and that macOS Firewall")
+    print("  allows incoming connections for Python.\n")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

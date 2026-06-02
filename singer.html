@@ -70,6 +70,11 @@
   #pitchBand{position:absolute;inset:0;background:linear-gradient(90deg,#321515,#302716 31%,#15301b 47%,#15301b 53%,#302716 69%,#321515)}
   #needle{position:absolute;top:-2px;bottom:-2px;width:3px;background:var(--accent);left:50%;box-shadow:0 0 10px var(--accent);transition:left .08s linear}
   .meterlabel{display:flex;justify-content:space-between;font-family:var(--mono);font-size:11px;color:var(--dim);margin-top:6px}
+  .noteLane{margin-top:10px;height:68px;border-radius:10px;background:#070809;border:1px solid #2a313c;position:relative;overflow:hidden}
+  .noteLane::before{content:"";position:absolute;left:0;right:0;top:50%;height:1px;background:#2a313c}
+  .noteChip{position:absolute;min-width:28px;height:18px;border-radius:5px;background:#16342f;border:1px solid #2d6a62;color:var(--chord);font-family:var(--mono);font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;transform:translateY(50%)}
+  #voiceLaneDot{position:absolute;width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 10px var(--accent);left:8px;bottom:50%;transform:translateY(50%);display:none}
+  .laneEmpty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#4f5866;font-family:var(--mono);font-size:11px}
   .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
   .metric{background:#0e1116;border:1px solid var(--line);border-radius:10px;padding:9px;min-width:0}
   .metric b{display:block;font-size:16px;overflow-wrap:anywhere}
@@ -118,6 +123,7 @@
     </div>
     <div class="meterwrap"><div id="pitchBand"></div><div id="needle"></div></div>
     <div class="meterlabel"><span>flat</span><span>center</span><span>sharp</span></div>
+    <div id="noteLane" class="noteLane"><span class="laneEmpty">no target notes for this line</span><span id="voiceLaneDot"></span></div>
     <div class="grid">
       <div class="metric"><div class="lbl">Target</div><b id="targetNote">--</b></div>
       <div class="metric"><div class="lbl">Reference</div><b id="referenceNote">--</b></div>
@@ -140,14 +146,22 @@
           <input id="referenceFile" type="file" accept="audio/*">
         </div>
         <audio id="referenceAudio" controls preload="metadata" playsinline webkit-playsinline></audio>
-        <p class="hint">Audio files loaded here can be analyzed. Vocal or guide-melody stems work best; full mixes can confuse pitch detection. YouTube, Apple Music, Spotify, VLC, GarageBand, and Logic audio cannot be read directly by this browser.</p>
+        <div>
+          <label class="fld">Separated vocal/melody stem (optional, from UVR)</label>
+          <input id="stemFile" type="file" accept="audio/*">
+        </div>
+        <audio id="stemAudio" class="hidden" preload="metadata" playsinline webkit-playsinline muted></audio>
+        <p class="hint">Load the full song above for timing/playback. If you separate vocals with Ultimate Vocal Remover, load the vocal stem here and LyricSync will use that cleaner stem for pitch targets. YouTube, Apple Music, Spotify, VLC, GarageBand, and Logic audio cannot be read directly by this browser.</p>
         <div class="controls">
+          <button class="btn" id="captureRefBtn">Capture notes off</button>
           <button class="btn" id="followRefBtn">Follow ref off</button>
           <button class="btn primary" id="markTimingBtn">Mark line</button>
           <button class="btn" id="clearTimingBtn">Clear timing</button>
         </div>
         <div class="statusline">
           <span id="timingStatus" class="pill">no timing saved</span>
+          <span id="captureStatus" class="pill">0 lines with notes</span>
+          <span id="pitchSourceStatus" class="pill">pitch source original</span>
           <span class="pill">marks save for this song</span>
         </div>
       </div>
@@ -159,6 +173,12 @@
           <label class="fld">One target note or note group per lyric line</label>
           <textarea id="targetsInput" placeholder="C4&#10;D4 F4&#10;E4"></textarea>
         </div>
+        <div class="controls">
+          <button class="btn" id="scoreImportBtn">Import MusicXML</button>
+          <input id="scoreImportFile" class="hidden" type="file" accept=".musicxml,.xml,application/xml,text/xml">
+          <span id="scoreImportStatus" class="pill">no score imported</span>
+        </div>
+        <p class="hint">Import a legally saved MusicXML score to fill note targets. If the score has lyrics, LyricSync tries to match melody notes to your lyric rows; otherwise it spreads note phrases across the rows.</p>
         <div>
           <label class="fld">Lyrics fallback</label>
           <textarea id="lyricsInput" placeholder="Only needed if you open this page by itself."></textarea>
@@ -200,10 +220,12 @@
   const mainKey="lyricsync.v1";
   let rows=[], lyricEls=[], cur=0, pitchTargets="";
   let audioCtx=null, analyser=null, micStream=null, buf=null, micOn=false, smoothFreq=0, latestNote="";
-  let refAudioCtx=null, refAnalyser=null, refSource=null, refBuf=null, refSmoothFreq=0, refLatest=null, refLoopRunning=false;
-  let lineTimings=[], followReference=false;
+  let refAudioCtx=null, refAnalyser=null, refSilentGain=null, refPlaybackGain=null;
+  let refSource=null, stemSource=null, refActiveSource=null, refBuf=null, refSmoothFreq=0, refLatest=null, refLoopRunning=false;
+  let lineTimings=[], followReference=false, captureReference=false;
   let score={samples:0,hits:0,sum:0};
-  let lastPitchAt=0, lastRefPitchAt=0;
+  let lastPitchAt=0, lastRefPitchAt=0, lastCaptureAt=0, lastCaptureSaveAt=0;
+  let laneMinMidi=48, laneMaxMidi=72;
 
   const escapeHtml=s=>String(s||"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
   const isChord=t=>CHORD_RE.test(t);
@@ -278,6 +300,7 @@
     lineTimings.length=Math.min(lineTimings.length, lyricEls.length);
     setCurrent(Math.min(cur,Math.max(0,lyricEls.length-1)),true);
     updateTimingStatus();
+    updateCaptureStatus();
     updateSongKeyLabel();
   }
   function setCurrent(i,force){
@@ -303,11 +326,60 @@
     while(arr.length<lyricEls.length) arr.push("");
     return arr;
   }
+  function lyricLines(){
+    return rows.filter(r=>r.kind==="lyric").map(r=>r.text||"");
+  }
+  function normalizedTargetRows(){
+    return Array.from({length:lyricEls.length},(_,i)=>(targetRows()[i]||"").trim());
+  }
+  function targetLineCount(){
+    return normalizedTargetRows().filter(Boolean).length;
+  }
+  function updateCaptureStatus(){
+    $("#captureStatus").textContent=`${targetLineCount()}/${lyricEls.length} lines with notes`;
+    $("#captureRefBtn").textContent=captureReference ? "Capture notes on" : "Capture notes off";
+    $("#captureRefBtn").classList.toggle("primary",captureReference);
+  }
+  function renderNoteLane(notes){
+    const lane=$("#noteLane");
+    lane.innerHTML="";
+    if(!notes.length){
+      lane.innerHTML='<span class="laneEmpty">no target notes for this line</span><span id="voiceLaneDot"></span>';
+      return;
+    }
+    const midis=notes.map(n=>n.midi);
+    laneMinMidi=Math.min(...midis)-2;
+    laneMaxMidi=Math.max(...midis)+2;
+    if(laneMaxMidi-laneMinMidi<8){
+      const center=(laneMaxMidi+laneMinMidi)/2;
+      laneMinMidi=Math.floor(center-4);
+      laneMaxMidi=Math.ceil(center+4);
+    }
+    notes.forEach((n,i)=>{
+      const chip=document.createElement("span");
+      chip.className="noteChip";
+      chip.textContent=n.note;
+      chip.style.left=`calc(${((i+.25)/Math.max(notes.length,1))*100}% - 14px)`;
+      chip.style.bottom=`${Math.max(6,Math.min(94,((n.midi-laneMinMidi)/(laneMaxMidi-laneMinMidi))*100))}%`;
+      lane.appendChild(chip);
+    });
+    const dot=document.createElement("span");
+    dot.id="voiceLaneDot";
+    lane.appendChild(dot);
+  }
+  function updateVoiceLane(midi){
+    const dot=$("#voiceLaneDot");
+    if(!dot) return;
+    dot.style.display="block";
+    dot.style.bottom=`${Math.max(6,Math.min(94,((midi-laneMinMidi)/(laneMaxMidi-laneMinMidi))*100))}%`;
+  }
   function updateTarget(){
     const notes=targetNotesForLine(cur);
+    renderNoteLane(notes);
     if(notes.length) $("#targetNote").textContent=notes.map(n=>n.note).join(" ");
     else if(referenceIsFresh()) $("#targetNote").textContent=refLatest.note;
     else $("#targetNote").textContent="--";
+    updateCaptureStatus();
   }
   function songHash(){
     const text=$("#lyricsInput").value.trim();
@@ -355,16 +427,33 @@
     }
   }
   function songExportData(){
+    const targetRows=normalizedTargetRows(), timings=normalizedTimings(), lyrics=lyricLines();
+    const pitchTargetsByLine=Array.from({length:lyricEls.length},(_,i)=>{
+      const target=targetRows[i]||"";
+      const notes=target.split(/[,\s]+/).map(parseNoteToken).filter(Boolean);
+      return {
+        line:i+1,
+        lyric:lyrics[i]||"",
+        target:target||null,
+        notes:notes.map(n=>({note:n.note,midi:n.midi,freq:Number(n.freq.toFixed(3))})),
+        timing:timings[i]
+      };
+    });
+    const noteCount=pitchTargetsByLine.reduce((sum,row)=>sum+row.notes.length,0);
     return {
       app:"LyricSync",
       type:"singer-song-data",
-      version:1,
+      version:2,
       exportedAt:new Date().toISOString(),
       songKey:songHash(),
       lyricsText:$("#lyricsInput").value,
       pitchTargets:$("#targetsInput").value,
+      pitchTargetsByLine,
       lineTimings:normalizedTimings(),
       lyricLineCount:lyricEls.length,
+      targetLineCount:targetLineCount(),
+      timingLineCount:finiteTimingCount(),
+      noteCount,
       followReference,
     };
   }
@@ -382,13 +471,22 @@
     a.download=safeFileName()+"-lyricsync-notes.json";
     a.click();
     setTimeout(()=>URL.revokeObjectURL(a.href),1200);
-    $("#exportStatus").textContent="exported";
+    $("#exportStatus").textContent=`exported ${data.noteCount} notes`;
   }
   function applyImportedSongData(data){
     if(!data || data.type!=="singer-song-data") throw new Error("Not a LyricSync singer export");
     if(typeof data.lyricsText==="string") $("#lyricsInput").value=data.lyricsText;
     if(typeof data.pitchTargets==="string") $("#targetsInput").value=data.pitchTargets;
-    lineTimings=Array.isArray(data.lineTimings) ? data.lineTimings.map(v=>Number.isFinite(v)?v:null) : [];
+    else if(Array.isArray(data.pitchTargetsByLine)){
+      $("#targetsInput").value=data.pitchTargetsByLine.map(row=>{
+        if(typeof row.target==="string") return row.target;
+        if(Array.isArray(row.notes)) return row.notes.map(n=>typeof n==="string"?n:n.note).filter(Boolean).join(" ");
+        return "";
+      }).join("\n");
+    }
+    if(Array.isArray(data.lineTimings)) lineTimings=data.lineTimings.map(v=>Number.isFinite(v)?v:null);
+    else if(Array.isArray(data.pitchTargetsByLine)) lineTimings=data.pitchTargetsByLine.map(row=>Number.isFinite(row.timing)?row.timing:null);
+    else lineTimings=[];
     followReference=Boolean(data.followReference);
     render();
     setFollowReference(followReference,false);
@@ -459,6 +557,98 @@
     if(!m) return null;
     const midi=(Number(m[3])+1)*12+NOTE_BASE[m[1].toUpperCase()]+(m[2]==="#"?1:m[2]==="b"?-1:0);
     return {midi,note:noteName(midi),freq:midiToFreq(midi)};
+  }
+  function cleanLyricText(text){
+    return String(text||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9åäöæø]/g,"");
+  }
+  function musicXmlPitchName(noteEl){
+    const pitch=noteEl.getElementsByTagName("pitch")[0];
+    if(!pitch) return null;
+    const step=(pitch.getElementsByTagName("step")[0]?.textContent||"").trim().toUpperCase();
+    const octave=Number((pitch.getElementsByTagName("octave")[0]?.textContent||"").trim());
+    const alter=Number((pitch.getElementsByTagName("alter")[0]?.textContent||"0").trim()||0);
+    if(!(step in NOTE_BASE) || !Number.isFinite(octave)) return null;
+    return noteName((octave+1)*12+NOTE_BASE[step]+alter);
+  }
+  function musicXmlLyricText(noteEl){
+    const lyric=noteEl.getElementsByTagName("lyric")[0];
+    if(!lyric) return "";
+    return Array.from(lyric.getElementsByTagName("text")).map(t=>t.textContent.trim()).join("");
+  }
+  function parseMusicXmlTargets(xmlText){
+    const doc=new DOMParser().parseFromString(xmlText,"application/xml");
+    if(doc.getElementsByTagName("parsererror").length) throw new Error("Bad MusicXML");
+    const parts=Array.from(doc.getElementsByTagName("part"));
+    if(!parts.length) throw new Error("No score parts found");
+    let bestEvents=[];
+    parts.forEach(part=>{
+      const events=[];
+      Array.from(part.getElementsByTagName("note")).forEach(noteEl=>{
+        const duration=Number((noteEl.getElementsByTagName("duration")[0]?.textContent||"1").trim()||1);
+        if(noteEl.getElementsByTagName("rest").length){ events.push({rest:true,duration}); return; }
+        const note=musicXmlPitchName(noteEl);
+        if(note) events.push({note,duration,lyric:musicXmlLyricText(noteEl)});
+      });
+      if(events.filter(e=>e.note).length>bestEvents.filter(e=>e.note).length) bestEvents=events;
+    });
+    const notes=bestEvents.filter(e=>e.note);
+    if(!notes.length) throw new Error("No melody notes found");
+    const lineCount=Math.max(lyricEls.length,1), targets=new Array(lineCount).fill("");
+    const lyrics=lyricLines(), lyricEvents=notes.filter(n=>cleanLyricText(n.lyric));
+    if(lyrics.length && lyricEvents.length>=Math.min(lyrics.length,4)){
+      let line=0, acc="";
+      lyricEvents.forEach(ev=>{
+        if(line>=lineCount) return;
+        targets[line]=(targets[line] ? targets[line]+" " : "")+ev.note;
+        acc+=cleanLyricText(ev.lyric);
+        const wanted=cleanLyricText(lyrics[line]);
+        if(wanted && (acc.length>=wanted.length || (!wanted.startsWith(acc) && acc.length>=Math.max(2,wanted.length*.55)))){
+          line++;
+          acc="";
+        }
+      });
+      return {targets,noteCount:lyricEvents.length,mode:"matched lyrics"};
+    }
+    const phrases=[]; let current=[];
+    bestEvents.forEach(ev=>{
+      if(ev.rest){
+        if(current.length && ev.duration>=2){ phrases.push(current); current=[]; }
+      } else {
+        current.push(ev.note);
+        if(current.length>=18){ phrases.push(current); current=[]; }
+      }
+    });
+    if(current.length) phrases.push(current);
+    if(phrases.length>=Math.min(lineCount,2)){
+      phrases.slice(0,lineCount).forEach((phrase,i)=>{ targets[i]=phrase.join(" "); });
+      return {targets,noteCount:notes.length,mode:"phrases"};
+    }
+    notes.forEach((ev,i)=>{
+      const line=Math.min(lineCount-1,Math.floor(i*lineCount/notes.length));
+      targets[line]=(targets[line] ? targets[line]+" " : "")+ev.note;
+    });
+    return {targets,noteCount:notes.length,mode:"even spread"};
+  }
+  function importScoreFile(file){
+    if(!file) return;
+    if(/\.mxl$/i.test(file.name)){ $("#scoreImportStatus").textContent="mxl zip not yet"; return; }
+    const reader=new FileReader();
+    reader.onload=()=>{
+      try{
+        if(!lyricEls.length) render();
+        const result=parseMusicXmlTargets(reader.result);
+        const rows=targetRows();
+        result.targets.forEach((target,i)=>{ if(i<rows.length && target.trim()) rows[i]=target.trim(); });
+        $("#targetsInput").value=rows.join("\n");
+        updateTarget();
+        saveLocal(true);
+        clearScore();
+        $("#scoreImportStatus").textContent=`${result.noteCount} notes · ${result.mode}`;
+      }catch(error){
+        $("#scoreImportStatus").textContent="bad score";
+      }
+    };
+    reader.readAsText(file);
   }
   function targetNotesForLine(i){
     return (targetRows()[i]||"").split(/[,\s]+/).map(parseNoteToken).filter(Boolean);
@@ -531,11 +721,15 @@
     if(ts-lastPitchAt>55 && analyser && buf){
       lastPitchAt=ts; analyser.getFloatTimeDomainData(buf);
       const p=detectPitch(buf,audioCtx.sampleRate);
-      if(!p){ $("#voiceNote").textContent="--"; $("#cents").textContent="--"; setVerdict("no voice",""); }
+      if(!p){
+        $("#voiceNote").textContent="--"; $("#cents").textContent="--"; setVerdict("no voice","");
+        const dot=$("#voiceLaneDot"); if(dot) dot.style.display="none";
+      }
       else{
         smoothFreq=smoothFreq?smoothFreq*.72+p.frequency*.28:p.frequency;
         const v=freqToNote(smoothFreq), target=closestTarget(smoothFreq,cur);
         latestNote=v.note; $("#voiceNote").textContent=v.note;
+        updateVoiceLane(v.midi);
         const cents=target?target.cents:v.cents, abs=Math.abs(cents);
         $("#cents").textContent=(cents>0?"+":"")+cents+" cents";
         $("#needle").style.left=(50+(Math.max(-80,Math.min(80,cents))/160)*100)+"%";
@@ -575,6 +769,31 @@
     updateTimingStatus();
     if(save) saveLocal(false);
   }
+  function setCaptureReference(on){
+    captureReference=Boolean(on);
+    lastCaptureAt=0;
+    updateCaptureStatus();
+  }
+  function captureReferenceNote(note,line){
+    if(!captureReference || !note || line<0 || line>=lyricEls.length) return;
+    const now=performance.now();
+    if(now-lastCaptureAt<180) return;
+    const rows=targetRows();
+    const tokens=(rows[line]||"").trim().split(/[,\s]+/).filter(Boolean);
+    if(tokens[tokens.length-1]===note) return;
+    if(tokens.length>=24) return;
+    tokens.push(note);
+    rows[line]=tokens.join(" ");
+    $("#targetsInput").value=rows.join("\n");
+    lastCaptureAt=now;
+    updateTarget();
+    if(now-lastCaptureSaveAt>1000){
+      lastCaptureSaveAt=now;
+      saveLocal(true);
+    } else {
+      saveSongData();
+    }
+  }
   function lineForReferenceTime(seconds){
     let idx=0;
     for(let i=0;i<lineTimings.length;i++){
@@ -585,6 +804,34 @@
   function followReferenceTime(){
     const audio=$("#referenceAudio");
     if(followReference && hasUsableTiming() && audio.src) setCurrent(lineForReferenceTime(audio.currentTime||0));
+  }
+  function hasStemSource(){
+    return Boolean($("#stemAudio").src);
+  }
+  function referencePitchElement(){
+    return hasStemSource() ? $("#stemAudio") : $("#referenceAudio");
+  }
+  function updatePitchSourceStatus(extra){
+    const base=hasStemSource() ? "pitch source UVR stem" : "pitch source original";
+    $("#pitchSourceStatus").textContent=extra ? `${base} · ${extra}` : base;
+  }
+  function syncStemToReference(force=false){
+    const audio=$("#referenceAudio"), stem=$("#stemAudio");
+    if(!stem.src || !audio.src) return;
+    stem.playbackRate=audio.playbackRate||1;
+    const target=audio.currentTime||0;
+    if(force || Math.abs((stem.currentTime||0)-target)>0.14){
+      try{ stem.currentTime=Number.isFinite(stem.duration) ? Math.min(target,stem.duration) : target; }catch(_){}
+    }
+    if(audio.paused || audio.ended){
+      if(!stem.paused) stem.pause();
+      return;
+    }
+    if(stem.paused){
+      stem.play()
+        .then(()=>updatePitchSourceStatus())
+        .catch(()=>updatePitchSourceStatus("tap play again"));
+    }
   }
   function markReferenceLine(){
     const audio=$("#referenceAudio");
@@ -610,7 +857,7 @@
     updateTimingStatus();
   }
   async function ensureReferenceAnalyser(){
-    const audio=$("#referenceAudio");
+    const audio=$("#referenceAudio"), stem=$("#stemAudio");
     if(!audio.src) return false;
     if(!refAudioCtx) refAudioCtx=new (window.AudioContext||window.webkitAudioContext)();
     if(refAudioCtx.state==="suspended") await refAudioCtx.resume();
@@ -619,12 +866,30 @@
       refAnalyser.fftSize=4096;
       refAnalyser.smoothingTimeConstant=0;
       refBuf=new Float32Array(refAnalyser.fftSize);
+      refSilentGain=refAudioCtx.createGain();
+      refSilentGain.gain.value=0;
+      refAnalyser.connect(refSilentGain);
+      refSilentGain.connect(refAudioCtx.destination);
     }
     if(!refSource){
       refSource=refAudioCtx.createMediaElementSource(audio);
-      refSource.connect(refAnalyser);
-      refAnalyser.connect(refAudioCtx.destination);
+      refPlaybackGain=refAudioCtx.createGain();
+      refPlaybackGain.gain.value=1;
+      refSource.connect(refPlaybackGain);
+      refPlaybackGain.connect(refAudioCtx.destination);
     }
+    if(stem.src && !stemSource){
+      stemSource=refAudioCtx.createMediaElementSource(stem);
+    }
+    const wanted=stem.src ? stemSource : refSource;
+    if(refActiveSource!==wanted){
+      if(refActiveSource){
+        try{ refActiveSource.disconnect(refAnalyser); }catch(_){}
+      }
+      if(wanted) wanted.connect(refAnalyser);
+      refActiveSource=wanted;
+    }
+    updatePitchSourceStatus();
     if(!refLoopRunning){
       refLoopRunning=true;
       requestAnimationFrame(referenceLoop);
@@ -633,8 +898,9 @@
   }
   function referenceLoop(ts){
     if(!refLoopRunning) return;
-    const audio=$("#referenceAudio");
-    if(refAnalyser && refBuf && !audio.paused && !audio.ended && ts-lastRefPitchAt>70){
+    const audio=$("#referenceAudio"), pitchAudio=referencePitchElement();
+    if(hasStemSource()) syncStemToReference();
+    if(refAnalyser && refBuf && !audio.paused && !audio.ended && !pitchAudio.paused && !pitchAudio.ended && ts-lastRefPitchAt>70){
       lastRefPitchAt=ts;
       refAnalyser.getFloatTimeDomainData(refBuf);
       const p=detectPitch(refBuf,refAudioCtx.sampleRate);
@@ -643,6 +909,7 @@
         const note=freqToNote(refSmoothFreq);
         refLatest={note:note.note,midi:note.midi,freq:midiToFreq(note.midi), at:performance.now()};
         $("#referenceNote").textContent=refLatest.note;
+        captureReferenceNote(refLatest.note,cur);
       } else if(!referenceIsFresh()){
         refLatest=null;
         $("#referenceNote").textContent="--";
@@ -663,6 +930,32 @@
     if(hasUsableTiming()) setFollowReference(true,false);
     updateTarget();
     updateTimingStatus();
+    updatePitchSourceStatus();
+  }
+  function loadStemFile(){
+    const [file]=$("#stemFile").files;
+    const stem=$("#stemAudio");
+    if(stem.src) URL.revokeObjectURL(stem.src);
+    if(!file){
+      stem.removeAttribute("src");
+      stem.load();
+      updatePitchSourceStatus();
+      return;
+    }
+    stem.pause();
+    stem.src=URL.createObjectURL(file);
+    stem.muted=false;
+    stem.volume=1;
+    refSmoothFreq=0;
+    refLatest=null;
+    $("#referenceNote").textContent="--";
+    updatePitchSourceStatus();
+    updateTarget();
+    if($("#referenceAudio").src){
+      ensureReferenceAnalyser()
+        .then(ok=>{ if(ok) syncStemToReference(true); })
+        .catch(()=>{ $("#referenceNote").textContent="audio error"; });
+    }
   }
   function connectEvents(){
     if(location.protocol==="file:" || !("EventSource" in window)) return;
@@ -686,9 +979,21 @@
   $("#useRefBtn").onclick=useReferenceNote;
   $("#applyBtn").onclick=()=>{ render(); loadSongData(); saveLocal(true); clearScore(); };
   $("#targetsInput").addEventListener("input",()=>{ updateTarget(); saveLocal(true); clearScore(); });
+  $("#captureRefBtn").onclick=()=>setCaptureReference(!captureReference);
+  $("#scoreImportBtn").onclick=()=>$("#scoreImportFile").click();
+  $("#scoreImportFile").addEventListener("change",e=>{ importScoreFile(e.target.files[0]); e.target.value=""; });
   $("#referenceFile").addEventListener("change",loadReferenceFile);
-  $("#referenceAudio").addEventListener("play",()=>{ ensureReferenceAnalyser().catch(()=>{ $("#referenceNote").textContent="audio error"; }); });
+  $("#stemFile").addEventListener("change",loadStemFile);
+  $("#referenceAudio").addEventListener("play",()=>{
+    ensureReferenceAnalyser()
+      .then(ok=>{ if(ok) syncStemToReference(true); })
+      .catch(()=>{ $("#referenceNote").textContent="audio error"; });
+  });
   $("#referenceAudio").addEventListener("timeupdate",followReferenceTime);
+  $("#referenceAudio").addEventListener("pause",()=>syncStemToReference(true));
+  $("#referenceAudio").addEventListener("ended",()=>syncStemToReference(true));
+  $("#referenceAudio").addEventListener("seeked",()=>syncStemToReference(true));
+  $("#referenceAudio").addEventListener("ratechange",()=>syncStemToReference(true));
   $("#followRefBtn").onclick=()=>setFollowReference(!followReference);
   $("#markTimingBtn").onclick=markReferenceLine;
   $("#clearTimingBtn").onclick=clearReferenceTiming;
@@ -698,7 +1003,7 @@
   $("#importSongFile").addEventListener("change",e=>{ importSongDataFile(e.target.files[0]); e.target.value=""; });
   window.addEventListener("resize",()=>requestAnimationFrame(layout));
 
-  loadLocal(); connectEvents(); syncState(); updateScore();
+  loadLocal(); connectEvents(); syncState(); updateScore(); updatePitchSourceStatus(); updateCaptureStatus();
 })();
 </script>
 </body>

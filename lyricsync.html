@@ -151,9 +151,14 @@ Like a diamond in the sky"></textarea>
           <button class="btn sm" data-site="genius">Genius ↗</button>
           <button class="btn sm" data-site="azlyrics">AZLyrics ↗</button>
           <button class="btn sm" data-site="lyrics">Lyrics.com ↗</button>
+          <button class="btn sm" data-site="ultimate">Chords ↗</button>
+          <button class="btn sm" data-site="chordify">Chordify ↗</button>
+          <button class="btn sm" data-site="songsterr">Tabs ↗</button>
+          <button class="btn sm" data-site="musescore">Scores ↗</button>
+          <button class="btn sm" data-site="musicxml">MusicXML ↗</button>
           <button class="btn sm" data-site="google">Google ↗</button>
         </div>
-        <p class="hint" style="margin-top:10px; margin-bottom:0">These open the song page in a new tab — copy the lyrics there and paste them above. (Auto-fetching isn't possible: the sites block it and the lyrics are copyrighted.)</p>
+        <p class="hint" style="margin-top:10px; margin-bottom:0">These open lyric, chord, tab, and score searches in new tabs. Copy/paste text you are allowed to use, or import a local MusicXML score in Singer pitch. Auto-fetching copyrighted pages is intentionally not built in.</p>
       </div>
 
       <!-- RIGHT: settings -->
@@ -789,6 +794,11 @@ Capo 2 · drop the bridge an octave"></textarea>
       genius:"https://genius.com/search?q="+enc(q),
       azlyrics:"https://search.azlyrics.com/search.php?q="+enc(q),
       lyrics:"https://www.lyrics.com/serp.php?st="+enc(q)+"&qtype=1",
+      ultimate:"https://www.ultimate-guitar.com/search.php?search_type=title&value="+enc(q),
+      chordify:"https://chordify.net/search/"+enc(q),
+      songsterr:"https://www.songsterr.com/?pattern="+enc(q),
+      musescore:"https://musescore.com/sheetmusic?text="+enc(q),
+      musicxml:"https://www.google.com/search?q="+enc(q+" MusicXML score"),
       google:"https://www.google.com/search?q="+enc(q+" lyrics")
     };
     window.open(urls[site],"_blank","noopener");
@@ -826,10 +836,10 @@ Capo 2 · drop the bridge an octave"></textarea>
       b.classList.remove("hidden");
       b.innerHTML = safari
         ? "<b>Safari doesn't support Web MIDI.</b> Open this file in <b>Google Chrome</b> (or Edge) to use MIDI. Everything else works in any browser."
-        : "<b>Web MIDI isn't available here.</b> For MIDI control, run this from <span class='kv'>http://localhost</span> in Chrome — e.g. <span class='kv'>python3 -m http.server</span> in this folder, then open <span class='kv'>http://localhost:8000/lyricsync.html</span>. <code>file://</code> blocks MIDI for security.";
+        : "<b>Web MIDI isn't available here.</b> For MIDI control, run <span class='kv'>python3 serve.py</span> in this folder, then open the printed <span class='kv'>https://localhost:PORT/lyricsync.html</span> URL in Chrome. <code>file://</code> blocks MIDI for security.";
     } else if(!window.isSecureContext){
       b.classList.remove("hidden");
-      b.innerHTML="<b>MIDI needs a secure context.</b> Opening via <span class='kv'>file://</span> usually blocks it — run <span class='kv'>python3 -m http.server</span> in this folder and open <span class='kv'>http://localhost:8000/lyricsync.html</span> in Chrome. Paste/tempo/keyboard control work regardless.";
+      b.innerHTML="<b>MIDI needs a secure context.</b> Opening via <span class='kv'>file://</span> usually blocks it — run <span class='kv'>python3 serve.py</span> in this folder and open the printed <span class='kv'>https://localhost:PORT/lyricsync.html</span> URL in Chrome. Paste/tempo/keyboard control work regardless.";
     }
   }
 
