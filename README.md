@@ -61,6 +61,39 @@ For button-only testing on the Mac, plain HTTP is available:
 python3 serve.py 8012 --http
 ```
 
+## Screenshot Tour
+
+### Main teleprompter setup
+
+![Main LyricSync editor with lyrics, sync mode, MIDI triggers, display settings, and save controls](docs/screenshots/main-teleprompter.png)
+
+Use the main page to paste lyrics and chords, search for lyrics/chords/tabs/scores,
+choose a sync mode, map MIDI triggers, edit display settings, and export/import song
+setups.
+
+### Performance view
+
+![Full-screen LyricSync performance view with scrolling lyrics and chords](docs/screenshots/perform-view.png)
+
+Perform mode shows the current lyric line large in the center, keeps the next lines
+visible, shows chords above words, and exposes transport controls for manual,
+auto-timed, tempo, and MIDI-clock playback.
+
+### Singer pitch and AI align
+
+![Singer pitch tracker with live pitch controls and AI align provider settings](docs/screenshots/singer-pitch-ai.png)
+
+The Singer page tracks the singer's pitch against target notes, can follow reference
+timing, imports MusicXML vocal scores, exports reusable note data, and can ask a local
+or cloud AI model to align score notes to lyric rows.
+
+### iPhone remote
+
+![iPhone remote page with NEXT, PREV, START, TOP, and Listen & follow controls](docs/screenshots/iphone-remote.png)
+
+The remote turns an iPhone into a wireless lyric pedal. `Listen & follow` can use the
+phone mic to detect vocal phrase starts and nudge or advance the Mac teleprompter.
+
 ## If The iPhone Cannot Connect
 
 Open the printed `/health` URL on the iPhone first:
