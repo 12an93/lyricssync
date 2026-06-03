@@ -67,33 +67,42 @@
   .lstat{margin-top:10px;font-family:var(--mono);font-size:12px;color:#9aa3b0;display:flex;align-items:center;gap:8px}
   .vdot{width:10px;height:10px;border-radius:50%;background:#3a424f;transition:background .08s}
   .vdot.live{background:#7ddc8a;box-shadow:0 0 10px #7ddc8a}
+  .hintswitch{display:inline-flex;align-items:center;gap:7px;cursor:pointer;color:#9aa3b0;font-size:12px;font-weight:800;user-select:none;white-space:nowrap}
+  .hintswitch input{display:none}
+  .miniTrack{width:34px;height:20px;border-radius:999px;background:#2a313c;position:relative;transition:background .15s;border:1px solid #2a313c}
+  .miniTrack::after{content:"";position:absolute;width:14px;height:14px;border-radius:50%;background:#fff;top:2px;left:2px;transition:left .15s}
+  .hintswitch input:checked + .miniTrack{background:var(--accent)}
+  .hintswitch input:checked + .miniTrack::after{left:16px}
+  .hinttip{position:fixed;z-index:1000;max-width:min(280px,calc(100vw - 24px));padding:9px 11px;border:1px solid #3a424f;border-radius:9px;background:#0e1116;color:#eceef2;box-shadow:0 10px 28px rgba(0,0,0,.34);font-size:12px;line-height:1.45;pointer-events:none;opacity:0;transform:translateY(4px);transition:opacity .12s,transform .12s}
+  .hinttip.show{opacity:1;transform:translateY(0)}
 </style>
 </head>
 <body>
   <header>
     <div class="logo">Lyric<span>Sync</span> Remote</div>
     <div class="spacer"></div>
+    <label class="hintswitch" data-hint="Turn hover and tap explanations on or off on every LyricSync page."><input type="checkbox" id="hintToggle"><span class="miniTrack"></span><span>Hints</span></label>
     <div class="stat"><span id="dot" class="dot"></span><span id="stat">ready</span></div>
   </header>
   <main>
-    <div class="pad next" id="next">NEXT ›<span class="sub">tap to advance</span></div>
+    <div class="pad next" id="next" data-hint="Send a next-line tap to the Mac teleprompter.">NEXT ›<span class="sub">tap to advance</span></div>
     <div class="botrow">
-      <div class="pad prev" id="prev">‹ PREV</div>
-      <div class="pad start" id="startstop">▶ START</div>
-      <div class="pad restart" id="restart">↺ TOP</div>
+      <div class="pad prev" id="prev" data-hint="Move the Mac teleprompter back one lyric line.">‹ PREV</div>
+      <div class="pad start" id="startstop" data-hint="Start or stop auto/tempo playback, or advance in manual mode.">▶ START</div>
+      <div class="pad restart" id="restart" data-hint="Return the Mac teleprompter to the first lyric line.">↺ TOP</div>
     </div>
   </main>
   <div id="listenWrap">
     <div class="lcard">
-      <div class="lhead">
-        <div class="ltitle">Listen <span>& follow</span></div>
-        <div class="lspace"></div>
-        <label class="ltog"><input type="checkbox" id="listenTog"><span class="trk"></span></label>
+        <div class="lhead">
+          <div class="ltitle">Listen <span>& follow</span></div>
+          <div class="lspace"></div>
+        <label class="ltog" data-hint="Turn on the iPhone mic phrase detector. It sends a nudge when singing starts."><input type="checkbox" id="listenTog"><span class="trk"></span></label>
       </div>
-      <div class="meterwrap"><div id="meter"></div><div id="thresh"></div></div>
+      <div class="meterwrap" data-hint="Drag the orange line just above room noise so singing triggers new phrases."><div id="meter"></div><div id="thresh"></div></div>
       <div class="meterlabel"><span>level</span><span id="bpmHint">drag the orange line = trigger threshold</span></div>
-      <div class="ctrl"><label>Sensitivity</label><input type="range" id="sens" min="2" max="60" value="18"></div>
-      <div class="ctrl"><label>Gap (ms)</label><input type="range" id="gap" min="80" max="800" value="250"></div>
+      <div class="ctrl"><label>Sensitivity</label><input type="range" id="sens" data-hint="Raise this if the voice is too quiet; lower it if noise triggers too easily." min="2" max="60" value="18"></div>
+      <div class="ctrl"><label>Gap (ms)</label><input type="range" id="gap" data-hint="Minimum silence before the next vocal phrase can trigger another lyric nudge." min="80" max="800" value="250"></div>
       <div class="lstat"><span class="vdot" id="vdot"></span><span id="lstat">off — flip the switch and allow the mic</span></div>
     </div>
   </div>
@@ -103,6 +112,62 @@
 "use strict";
 (function(){
   const $=s=>document.querySelector(s);
+  const hintKey="lyricsync.hints.v1";
+  function initHints(){
+    const toggle=$("#hintToggle");
+    if(!toggle) return;
+    const tip=document.createElement("div");
+    tip.className="hinttip";
+    tip.setAttribute("role","tooltip");
+    document.body.appendChild(tip);
+    let active=null, touchTimer=0;
+    const hintsOn=()=>localStorage.getItem(hintKey)!=="off";
+    function setHints(on){
+      toggle.checked=on;
+      document.body.classList.toggle("hints-off",!on);
+      try{ localStorage.setItem(hintKey,on?"on":"off"); }catch(_){}
+      hide();
+    }
+    function targetFrom(event){
+      return event.target && event.target.closest ? event.target.closest("[data-hint]") : null;
+    }
+    function show(el){
+      if(!hintsOn() || !el || !el.dataset.hint) return;
+      active=el;
+      tip.textContent=el.dataset.hint;
+      tip.classList.add("show");
+      position(el);
+    }
+    function position(el){
+      const r=el.getBoundingClientRect();
+      const tw=tip.offsetWidth || 250, th=tip.offsetHeight || 44;
+      let x=r.left+r.width/2-tw/2;
+      x=Math.max(10,Math.min(window.innerWidth-tw-10,x));
+      let y=r.top-th-10;
+      if(y<8) y=r.bottom+10;
+      tip.style.left=x+"px";
+      tip.style.top=Math.max(8,Math.min(window.innerHeight-th-8,y))+"px";
+    }
+    function hide(){ active=null; tip.classList.remove("show"); }
+    toggle.addEventListener("change",()=>setHints(toggle.checked));
+    document.addEventListener("mouseover",event=>{ const el=targetFrom(event); if(el) show(el); });
+    document.addEventListener("mouseout",event=>{ if(active && (!event.relatedTarget || !active.contains(event.relatedTarget))) hide(); });
+    document.addEventListener("pointerover",event=>{ if(event.pointerType!=="touch"){ const el=targetFrom(event); if(el) show(el); } });
+    document.addEventListener("pointerout",event=>{ if(event.pointerType!=="touch" && active && (!event.relatedTarget || !active.contains(event.relatedTarget))) hide(); });
+    document.addEventListener("focusin",event=>show(targetFrom(event)));
+    document.addEventListener("focusout",hide);
+    document.addEventListener("pointerdown",event=>{
+      const el=targetFrom(event);
+      if(el && (event.pointerType==="touch" || event.pointerType==="pen")){
+        show(el);
+        clearTimeout(touchTimer);
+        touchTimer=setTimeout(hide,1700);
+      }
+    },{passive:true});
+    window.addEventListener("resize",hide);
+    document.addEventListener("scroll",hide,true);
+    setHints(hintsOn());
+  }
   function flash(el){ el.classList.add("flash"); setTimeout(()=>el.classList.remove("flash"),90); if(navigator.vibrate)navigator.vibrate(12); }
   async function tap(dir, el){
     flash(el);
@@ -216,6 +281,7 @@
   let wl=null;
   async function keepAwake(){ try{ if("wakeLock" in navigator) wl=await navigator.wakeLock.request("screen"); }catch(_){} }
   document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") keepAwake(); });
+  initHints();
   keepAwake();
 })();
 </script>

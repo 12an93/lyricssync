@@ -100,12 +100,15 @@ Functions:
 - Export/import a `.json` set containing lyrics, tabs, display settings, and timing.
 - Toggle chords, tabs, fullscreen, and text size during performance.
 - Open the singer pitch page from the `Singer pitch` button.
+- `Hints`: turn hover/tap explanations on or off. The setting is shared by
+  `lyricsync.html`, `remote.html`, and `singer.html`.
 
 Sync modes:
 
 - `Manual`: advance with Space, right arrow, MIDI trigger, or iPhone remote.
 - `Auto-timed`: calibrate by tapping each line once during the song, or spread lines evenly over a song length.
 - `Tempo`: scrolls from BPM and beats-per-line.
+- `Mic input`: uses the iPhone Remote `Listen & follow` microphone input; each detected vocal phrase advances the lyric line.
 - `MIDI clock`: follows incoming MIDI clock Start/Stop from hardware, Logic, or another MIDI clock source. GarageBand on Mac does not provide a useful browser-readable playhead or MIDI clock output.
 
 Auto-timed tools:
@@ -149,6 +152,9 @@ Listen & follow controls:
 Best results: keep the phone near the singer and use headphones so the mic hears mostly vocal,
 not the full backing track.
 
+In `Mic input` sync mode, each detected phrase advances the lyric line directly. In
+`Auto-timed`, Listen & follow acts as a correction nudge while the saved timing remains in charge.
+
 ## Singer Pitch Tracker
 
 Open `singer.html` on the iPhone or Mac.
@@ -166,7 +172,12 @@ Functions:
 - `Use ref`: save the current reference note as the target for this lyric line.
 - `Sync lyrics`: pull lyrics, timing, and pitch targets from the main teleprompter.
 - `Pitch targets`: edit one note or note group per lyric line, for example `C4` or `D4 F4`.
-- `Import MusicXML`: import a local `.musicxml` or `.xml` score and convert melody notes into pitch targets.
+- `Import vocal score`: import a local `.musicxml` or `.xml` score and convert the vocal melody into pitch targets.
+- `Score part`: choose which MusicXML part should be treated as the vocal melody. LyricSync prefers parts named vocal, voice, melody, soprano, alto, tenor, lead, or sång.
+- `Align score`: fill empty target rows from the selected score part.
+- `Replace all`: overwrite existing target rows from the selected score part.
+- `Copy AI prompt`: copy lyric rows plus the selected score events for Claude, Ollama, LM Studio, or another LLM to refine the alignment manually.
+- `AI align`: connect through the local `serve.py` relay to Ollama, LM Studio/OpenAI-compatible servers, OpenAI, or Claude and apply the returned note rows.
 - `Reference song`: load a local audio file for reference playback and timing.
 - `Capture notes`: while the reference song or UVR stem plays, append detected melody notes to the current lyric row.
 - `Mark line`: save the current reference playback time to the current lyric line.
@@ -186,7 +197,26 @@ Ways to fill target notes:
 - Play a reference/UVR stem and tap `Use ref`.
 - Turn on `Capture notes` while playing the reference/UVR stem.
 - Import a local MusicXML score in `Pitch targets`.
+- Use `AI align` to send the score alignment prompt through `serve.py`, or use `Copy AI prompt` and paste the returned rows manually.
 - Type note names manually, one lyric row per line.
+
+### AI Align Providers
+
+Open `AI align` in `singer.html`.
+
+Provider options:
+
+- `Ollama local`: default base URL `http://127.0.0.1:11434`, using Ollama's local chat API.
+- `OpenAI-compatible local`: default base URL `http://127.0.0.1:1234`, useful for LM Studio or another local OpenAI-compatible server.
+- `OpenAI`: default base URL `https://api.openai.com`, using the OpenAI chat completions endpoint.
+- `Claude`: default base URL `https://api.anthropic.com`, using Anthropic's Messages API.
+
+API keys are not saved. The browser sends the key only to your local `serve.py` relay for
+that single request, and the relay forwards it to the selected provider. Local providers do
+not need a key unless your local server requires one.
+
+AI alignment expects an imported vocal score first. It does not detect pitch from audio; it
+only helps map score notes to lyric rows when the automatic MusicXML alignment is messy.
 
 ## Finding Chords, Tabs, And Scores
 
@@ -203,9 +233,16 @@ published scores are copyrighted or protected by site terms. The intended workfl
 2. Open the result in your browser.
 3. Copy/paste chord text or tabs you are allowed to use, or download/export a score file
    where you have permission.
-4. Import local MusicXML into `singer.html` when you want melody notes for pitch targets.
+4. Import local MusicXML into `singer.html` when you want vocal melody notes for pitch targets.
+5. Pick the vocal part if the score has several instruments, then align the score.
+6. Use `Copy AI prompt` only if the automatic alignment needs refinement.
 
 Compressed `.mxl` files are not imported yet; export/save as uncompressed `.musicxml` or `.xml`.
+
+LLM support is deliberately optional. LyricSync does not need an LLM to measure whether the
+singer is high or low; that comes from the MusicXML/MIDI notes and live pitch detection. An
+LLM is useful for cleaning up alignment when a score has messy lyric syllables, repeated
+sections, or unclear part names.
 
 ## UVR Workflow
 

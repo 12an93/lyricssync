@@ -23,7 +23,7 @@ Then:
     Teleprompter (this Mac):  the URL printed as 'localhost'
     Phone (same Wi-Fi):       the URL printed as 'phone remote'
 """
-import http.server, socketserver, threading, queue, json, os, sys, socket, time
+import http.server, socketserver, threading, queue, json, os, sys, socket, time, urllib.error, urllib.request
 
 _port_args = [a for a in sys.argv[1:] if not a.startswith("--")]
 PORT = int(_port_args[0]) if _port_args else 8000
@@ -91,6 +91,100 @@ def update_playback(payload: dict) -> dict:
     with _state_lock:
         _state["playback"] = playback
         return json.loads(json.dumps(playback))
+
+def _post_json(url: str, payload: dict, headers=None, timeout: int = 90) -> dict:
+    body = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=body,
+        headers={"Content-Type": "application/json", **(headers or {})},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read(4_000_000)
+    except urllib.error.HTTPError as e:
+        detail = e.read(1200).decode("utf-8", "replace")
+        raise RuntimeError(f"{e.code} {detail}")
+    return json.loads(raw or b"{}")
+
+def _provider_url(base_url: str, suffix: str) -> str:
+    base = (base_url or "").strip().rstrip("/")
+    if not base:
+        return suffix
+    return base + suffix
+
+def call_ai_align(payload: dict) -> dict:
+    provider = str(payload.get("provider") or "ollama").strip()
+    prompt = str(payload.get("prompt") or "").strip()
+    model = str(payload.get("model") or "").strip()
+    api_key = str(payload.get("apiKey") or "").strip()
+    base_url = str(payload.get("baseUrl") or "").strip()
+    if not prompt:
+        raise RuntimeError("missing prompt")
+
+    system = (
+        "You align vocal melody notes to lyric rows for LyricSync. "
+        "Return exactly one line per lyric row. Each line must contain note names only, "
+        "separated by spaces, or be blank. No numbering or explanations."
+    )
+
+    if provider == "ollama":
+        if not model:
+            raise RuntimeError("missing Ollama model")
+        url = _provider_url(base_url or "http://127.0.0.1:11434", "/api/chat")
+        data = _post_json(url, {
+            "model": model,
+            "stream": False,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": prompt},
+            ],
+        })
+        text = ((data.get("message") or {}).get("content") or "").strip()
+        return {"ok": True, "provider": provider, "text": text}
+
+    if provider in {"openai", "openai-compatible"}:
+        if not model:
+            raise RuntimeError("missing model")
+        headers = {}
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
+        elif provider == "openai":
+            raise RuntimeError("missing OpenAI API key")
+        base = base_url or ("https://api.openai.com" if provider == "openai" else "http://127.0.0.1:1234")
+        url = _provider_url(base, "/v1/chat/completions")
+        data = _post_json(url, {
+            "model": model,
+            "temperature": 0,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": prompt},
+            ],
+        }, headers=headers)
+        text = (((data.get("choices") or [{}])[0].get("message") or {}).get("content") or "").strip()
+        return {"ok": True, "provider": provider, "text": text}
+
+    if provider == "claude":
+        if not model:
+            raise RuntimeError("missing Claude model")
+        if not api_key:
+            raise RuntimeError("missing Claude API key")
+        url = _provider_url(base_url or "https://api.anthropic.com", "/v1/messages")
+        data = _post_json(url, {
+            "model": model,
+            "max_tokens": 4096,
+            "temperature": 0,
+            "system": system,
+            "messages": [{"role": "user", "content": prompt}],
+        }, headers={
+            "x-api-key": api_key,
+            "anthropic-version": "2023-06-01",
+        })
+        text = "".join(block.get("text", "") for block in data.get("content", []) if block.get("type") == "text").strip()
+        return {"ok": True, "provider": provider, "text": text}
+
+    raise RuntimeError("unknown AI provider")
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **k):
@@ -170,6 +264,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             direction = payload.get("dir", "next")
             broadcast({"dir": direction})
             json_response(self, {"ok": True})
+            return
+        if self.path.split("?")[0] == "/ai/align":
+            try:
+                result = call_ai_align(read_json(self))
+                json_response(self, result)
+            except Exception as e:
+                json_response(self, {"ok": False, "error": str(e)[:800]})
             return
         self.send_error(404)
 

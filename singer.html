@@ -85,13 +85,22 @@
   summary::-webkit-details-marker{display:none}
   .setup{border-top:1px solid var(--line);padding:12px;display:grid;gap:10px}
   label.fld{display:block;font-size:12px;color:var(--dim);font-weight:700;margin-bottom:6px}
-  textarea,input[type=text],input[type=file]{
+  textarea,input[type=text],input[type=password],input[type=file],select{
     width:100%;background:#0e1116;border:1px solid var(--line);color:var(--text);
     border-radius:10px;padding:10px 11px;font-size:13px;resize:vertical;font-family:var(--mono);line-height:1.45;
   }
   textarea{min-height:94px}
+  select{resize:none}
   audio{width:100%;height:38px}
   .hint{margin:0;color:var(--dim);font-size:12px;line-height:1.5}
+  .hintswitch{display:inline-flex;align-items:center;gap:7px;cursor:pointer;color:var(--dim);font-size:12px;font-weight:800;user-select:none;white-space:nowrap}
+  .hintswitch input{display:none}
+  .miniTrack{width:34px;height:20px;border-radius:999px;background:#2a313c;position:relative;transition:background .15s;border:1px solid var(--line)}
+  .miniTrack::after{content:"";position:absolute;width:14px;height:14px;border-radius:50%;background:#fff;top:2px;left:2px;transition:left .15s}
+  .hintswitch input:checked + .miniTrack{background:var(--accent)}
+  .hintswitch input:checked + .miniTrack::after{left:16px}
+  .hinttip{position:fixed;z-index:1000;max-width:min(300px,calc(100vw - 24px));padding:9px 11px;border:1px solid #3a424f;border-radius:9px;background:#0e1116;color:var(--text);box-shadow:0 10px 28px rgba(0,0,0,.34);font-size:12px;line-height:1.45;pointer-events:none;opacity:0;transform:translateY(4px);transition:opacity .12s,transform .12s}
+  .hinttip.show{opacity:1;transform:translateY(0)}
   @media (max-width:430px){
     #bar{gap:7px}
     #bar .logo{font-size:16px}
@@ -107,7 +116,8 @@
     <div class="logo">Lyric<span>Sync</span> Singer</div>
     <span id="source" class="pill">local</span>
     <span class="spacer"></span>
-    <a class="btn ghost" href="lyricsync.html">Edit</a>
+    <label class="hintswitch" data-hint="Turn hover and tap explanations on or off on every LyricSync page."><input type="checkbox" id="hintToggle"><span class="miniTrack"></span><span>Hints</span></label>
+    <a class="btn ghost" href="lyricsync.html" data-hint="Return to the main lyrics editor and teleprompter setup.">Edit</a>
   </div>
   <div id="stage">
     <div id="scroller"></div>
@@ -131,32 +141,32 @@
       <div class="metric"><div class="lbl">Score</div><b id="score">--%</b></div>
     </div>
     <div class="controls">
-      <button class="btn good" id="micBtn">Start mic</button>
-      <button class="btn" id="syncBtn">Sync lyrics</button>
-      <button class="btn" id="prevBtn">‹ Prev</button>
-      <button class="btn primary" id="nextBtn">Next ›</button>
-      <button class="btn" id="setTargetBtn">Use note</button>
-      <button class="btn" id="useRefBtn">Use ref</button>
+      <button class="btn good" id="micBtn" data-hint="Start or stop live microphone pitch tracking for the singer.">Start mic</button>
+      <button class="btn" id="syncBtn" data-hint="Pull the latest lyrics, timing, and pitch target data from the main LyricSync page.">Sync lyrics</button>
+      <button class="btn" id="prevBtn" data-hint="Move to the previous lyric line for checking or practice.">‹ Prev</button>
+      <button class="btn primary" id="nextBtn" data-hint="Move to the next lyric line for checking or practice.">Next ›</button>
+      <button class="btn" id="setTargetBtn" data-hint="Save the currently detected sung note as the target for this lyric line.">Use note</button>
+      <button class="btn" id="useRefBtn" data-hint="Use the currently detected reference-song note as this line's target.">Use ref</button>
     </div>
     <details>
-      <summary>Reference song</summary>
+      <summary data-hint="Load a local song file, optional UVR vocal stem, and timing marks for lyric following.">Reference song</summary>
       <div class="setup">
         <div>
           <label class="fld">Original audio file</label>
-          <input id="referenceFile" type="file" accept="audio/*">
+          <input id="referenceFile" type="file" data-hint="Load a local audio file for playback, timing marks, and optional reference pitch capture." accept="audio/*">
         </div>
-        <audio id="referenceAudio" controls preload="metadata" playsinline webkit-playsinline></audio>
+        <audio id="referenceAudio" data-hint="Play the loaded reference song while marking lyric timing or following saved marks." controls preload="metadata" playsinline webkit-playsinline></audio>
         <div>
           <label class="fld">Separated vocal/melody stem (optional, from UVR)</label>
-          <input id="stemFile" type="file" accept="audio/*">
+          <input id="stemFile" type="file" data-hint="Load a cleaner separated vocal stem from UVR for better reference pitch detection." accept="audio/*">
         </div>
         <audio id="stemAudio" class="hidden" preload="metadata" playsinline webkit-playsinline muted></audio>
         <p class="hint">Load the full song above for timing/playback. If you separate vocals with Ultimate Vocal Remover, load the vocal stem here and LyricSync will use that cleaner stem for pitch targets. YouTube, Apple Music, Spotify, VLC, GarageBand, and Logic audio cannot be read directly by this browser.</p>
         <div class="controls">
-          <button class="btn" id="captureRefBtn">Capture notes off</button>
-          <button class="btn" id="followRefBtn">Follow ref off</button>
-          <button class="btn primary" id="markTimingBtn">Mark line</button>
-          <button class="btn" id="clearTimingBtn">Clear timing</button>
+          <button class="btn" id="captureRefBtn" data-hint="When on, LyricSync records detected reference notes into the current lyric line.">Capture notes off</button>
+          <button class="btn" id="followRefBtn" data-hint="Follow the saved line timing marks while the reference song plays.">Follow ref off</button>
+          <button class="btn primary" id="markTimingBtn" data-hint="Save the current reference-song time for the current lyric line, then advance.">Mark line</button>
+          <button class="btn" id="clearTimingBtn" data-hint="Remove saved reference timing marks for this song.">Clear timing</button>
         </div>
         <div class="statusline">
           <span id="timingStatus" class="pill">no timing saved</span>
@@ -167,35 +177,72 @@
       </div>
     </details>
     <details>
-      <summary>Pitch targets</summary>
+      <summary data-hint="Edit or import the target notes the singer should hit on each lyric line.">Pitch targets</summary>
       <div class="setup">
         <div>
           <label class="fld">One target note or note group per lyric line</label>
-          <textarea id="targetsInput" placeholder="C4&#10;D4 F4&#10;E4"></textarea>
+          <textarea id="targetsInput" data-hint="One row per lyric line. Add notes like C4 or D4 F4 for the pitch lane and high/low feedback." placeholder="C4&#10;D4 F4&#10;E4"></textarea>
         </div>
         <div class="controls">
-          <button class="btn" id="scoreImportBtn">Import MusicXML</button>
+          <button class="btn" id="scoreImportBtn" data-hint="Import a local MusicXML vocal score so LyricSync can read the melody notes.">Import vocal score</button>
           <input id="scoreImportFile" class="hidden" type="file" accept=".musicxml,.xml,application/xml,text/xml">
+          <button class="btn primary" id="alignScoreBtn" data-hint="Fill empty lyric rows with notes from the imported score using LyricSync's built-in alignment.">Align score</button>
+          <button class="btn" id="replaceScoreBtn" data-hint="Replace every lyric row with the imported score alignment, including rows that already have notes.">Replace all</button>
+          <button class="btn" id="aiPromptBtn" data-hint="Copy a lyric plus score prompt for an AI model to improve note-to-lyric alignment.">Copy AI prompt</button>
           <span id="scoreImportStatus" class="pill">no score imported</span>
         </div>
-        <p class="hint">Import a legally saved MusicXML score to fill note targets. If the score has lyrics, LyricSync tries to match melody notes to your lyric rows; otherwise it spreads note phrases across the rows.</p>
+        <select id="scorePartSelect" class="hidden" data-hint="Choose which part from the imported score should be treated as the vocal melody."></select>
+        <textarea id="aiPromptOutput" class="hidden" readonly></textarea>
+        <p class="hint">Import a legally saved MusicXML vocal score. LyricSync chooses the most vocal-looking part, aligns melody notes to lyric rows, and uses those notes for high/low pitch feedback. The AI prompt button copies lyrics plus score notes for Claude, Ollama, LM Studio, or another local LLM to refine the rows manually.</p>
         <div>
           <label class="fld">Lyrics fallback</label>
-          <textarea id="lyricsInput" placeholder="Only needed if you open this page by itself."></textarea>
+          <textarea id="lyricsInput" data-hint="Fallback lyrics when Singer is opened alone instead of synced from the main page." placeholder="Only needed if you open this page by itself."></textarea>
         </div>
         <div class="controls">
-          <button class="btn primary" id="applyBtn">Apply</button>
-          <button class="btn" id="clearScoreBtn">Clear score</button>
+          <button class="btn primary" id="applyBtn" data-hint="Apply edited lyrics or pitch target rows and save them for this browser.">Apply</button>
+          <button class="btn" id="clearScoreBtn" data-hint="Reset the live score percentage for this practice take.">Clear score</button>
         </div>
       </div>
     </details>
     <details>
-      <summary>Song export</summary>
+      <summary data-hint="Connect a local or cloud AI model to map imported score notes onto lyric rows.">AI align</summary>
+      <div class="setup">
+        <div>
+          <label class="fld">Provider</label>
+          <select id="aiProvider" data-hint="Choose where the alignment request should be sent through your local Mac relay.">
+            <option value="ollama" title="Use a local Ollama model running on this Mac.">Ollama local</option>
+            <option value="openai-compatible" title="Use LM Studio or another local OpenAI-compatible server.">OpenAI-compatible local</option>
+            <option value="openai" title="Use OpenAI through the local Mac relay.">OpenAI</option>
+            <option value="claude" title="Use Claude through the local Mac relay.">Claude</option>
+          </select>
+        </div>
+        <div>
+          <label class="fld">Base URL</label>
+          <input id="aiBaseUrl" type="text" data-hint="Provider endpoint. Local Ollama usually uses http://127.0.0.1:11434." value="http://127.0.0.1:11434">
+        </div>
+        <div>
+          <label class="fld">Model</label>
+          <input id="aiModel" type="text" data-hint="Model name to use, such as llama3.1:8b, gpt-4.1-mini, or claude-sonnet-4-20250514." placeholder="llama3.1:8b">
+        </div>
+        <div>
+          <label class="fld">API key</label>
+          <input id="aiApiKey" type="password" data-hint="Only needed for cloud providers. It is sent once through serve.py and is not saved." placeholder="Only needed for OpenAI or Claude">
+        </div>
+        <div class="controls">
+          <button class="btn primary" id="aiAlignBtn" data-hint="Ask the chosen model to return one row of vocal notes for each lyric line.">Align with AI</button>
+          <button class="btn" id="aiCopyPromptBtn" data-hint="Copy the same prompt so you can paste it manually into another AI chat.">Copy prompt</button>
+          <span id="aiStatus" class="pill">not connected</span>
+        </div>
+        <p class="hint">AI alignment needs an imported vocal score first. API keys are sent to the local Mac relay for this request only and are not saved.</p>
+      </div>
+    </details>
+    <details>
+      <summary data-hint="Export or import singer notes, lyrics, score targets, and timing marks as JSON.">Song export</summary>
       <div class="setup">
         <p class="hint">Exports the lyrics, saved target notes, and reference timing marks. The audio file itself is not included.</p>
         <div class="controls">
-          <button class="btn primary" id="exportSongBtn">Export song JSON</button>
-          <button class="btn" id="importSongBtn">Import song JSON</button>
+          <button class="btn primary" id="exportSongBtn" data-hint="Download singer lyrics, notes, per-line note data, and timing marks for reuse.">Export song JSON</button>
+          <button class="btn" id="importSongBtn" data-hint="Import a LyricSync singer JSON file from another device or session.">Import song JSON</button>
           <input id="importSongFile" class="hidden" type="file" accept=".json,application/json">
         </div>
         <div class="statusline">
@@ -218,6 +265,8 @@
   const singerKey="lyricsync.singer.v2";
   const songPrefix="lyricsync.singer.song.";
   const mainKey="lyricsync.v1";
+  const aiKey="lyricsync.ai.v1";
+  const hintKey="lyricsync.hints.v1";
   let rows=[], lyricEls=[], cur=0, pitchTargets="";
   let audioCtx=null, analyser=null, micStream=null, buf=null, micOn=false, smoothFreq=0, latestNote="";
   let refAudioCtx=null, refAnalyser=null, refSilentGain=null, refPlaybackGain=null;
@@ -226,8 +275,64 @@
   let score={samples:0,hits:0,sum:0};
   let lastPitchAt=0, lastRefPitchAt=0, lastCaptureAt=0, lastCaptureSaveAt=0;
   let laneMinMidi=48, laneMaxMidi=72;
+  let scoreParts=[], selectedScorePartIndex=-1;
 
   const escapeHtml=s=>String(s||"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+  function initHints(){
+    const toggle=$("#hintToggle");
+    if(!toggle) return;
+    const tip=document.createElement("div");
+    tip.className="hinttip";
+    tip.setAttribute("role","tooltip");
+    document.body.appendChild(tip);
+    let active=null, touchTimer=0;
+    const hintsOn=()=>localStorage.getItem(hintKey)!=="off";
+    function setHints(on){
+      toggle.checked=on;
+      document.body.classList.toggle("hints-off",!on);
+      try{ localStorage.setItem(hintKey,on?"on":"off"); }catch(_){}
+      hide();
+    }
+    function targetFrom(event){
+      return event.target && event.target.closest ? event.target.closest("[data-hint]") : null;
+    }
+    function show(el){
+      if(!hintsOn() || !el || !el.dataset.hint) return;
+      active=el;
+      tip.textContent=el.dataset.hint;
+      tip.classList.add("show");
+      position(el);
+    }
+    function position(el){
+      const r=el.getBoundingClientRect();
+      const tw=tip.offsetWidth || 260, th=tip.offsetHeight || 44;
+      let x=r.left+r.width/2-tw/2;
+      x=Math.max(10,Math.min(window.innerWidth-tw-10,x));
+      let y=r.top-th-10;
+      if(y<8) y=r.bottom+10;
+      tip.style.left=x+"px";
+      tip.style.top=Math.max(8,Math.min(window.innerHeight-th-8,y))+"px";
+    }
+    function hide(){ active=null; tip.classList.remove("show"); }
+    toggle.addEventListener("change",()=>setHints(toggle.checked));
+    document.addEventListener("mouseover",event=>{ const el=targetFrom(event); if(el) show(el); });
+    document.addEventListener("mouseout",event=>{ if(active && (!event.relatedTarget || !active.contains(event.relatedTarget))) hide(); });
+    document.addEventListener("pointerover",event=>{ if(event.pointerType!=="touch"){ const el=targetFrom(event); if(el) show(el); } });
+    document.addEventListener("pointerout",event=>{ if(event.pointerType!=="touch" && active && (!event.relatedTarget || !active.contains(event.relatedTarget))) hide(); });
+    document.addEventListener("focusin",event=>show(targetFrom(event)));
+    document.addEventListener("focusout",hide);
+    document.addEventListener("pointerdown",event=>{
+      const el=targetFrom(event);
+      if(el && (event.pointerType==="touch" || event.pointerType==="pen")){
+        show(el);
+        clearTimeout(touchTimer);
+        touchTimer=setTimeout(hide,1900);
+      }
+    },{passive:true});
+    window.addEventListener("resize",hide);
+    document.addEventListener("scroll",hide,true);
+    setHints(hintsOn());
+  }
   const isChord=t=>CHORD_RE.test(t);
   function isChordLine(line){
     const toks=line.trim().split(/\s+/).filter(Boolean);
@@ -575,13 +680,32 @@
     if(!lyric) return "";
     return Array.from(lyric.getElementsByTagName("text")).map(t=>t.textContent.trim()).join("");
   }
-  function parseMusicXmlTargets(xmlText){
+  function partNameScore(name){
+    const n=String(name||"").toLowerCase();
+    let score=0;
+    if(/vocal|voice|vox|lead|melody|singer|song|sång|sang/.test(n)) score+=80;
+    if(/soprano|alto|tenor|baritone|bass/.test(n)) score+=50;
+    if(/piano|guitar|drum|bass|violin|cello|flute|sax|trumpet|organ|keyboard/.test(n)) score-=35;
+    return score;
+  }
+  function parseMusicXmlScore(xmlText){
     const doc=new DOMParser().parseFromString(xmlText,"application/xml");
     if(doc.getElementsByTagName("parsererror").length) throw new Error("Bad MusicXML");
-    const parts=Array.from(doc.getElementsByTagName("part"));
-    if(!parts.length) throw new Error("No score parts found");
-    let bestEvents=[];
-    parts.forEach(part=>{
+    const scorePartNames={};
+    Array.from(doc.getElementsByTagName("score-part")).forEach(scorePart=>{
+      const id=scorePart.getAttribute("id")||"";
+      const names=[];
+      ["part-name","instrument-name","part-abbreviation"].forEach(tag=>{
+        Array.from(scorePart.getElementsByTagName(tag)).forEach(el=>{
+          const text=el.textContent.trim();
+          if(text) names.push(text);
+        });
+      });
+      scorePartNames[id]=names.join(" / ") || id || "Part";
+    });
+    const parsedParts=Array.from(doc.getElementsByTagName("part")).map((part,index)=>{
+      const id=part.getAttribute("id")||String(index+1);
+      const name=scorePartNames[id] || `Part ${index+1}`;
       const events=[];
       Array.from(part.getElementsByTagName("note")).forEach(noteEl=>{
         const duration=Number((noteEl.getElementsByTagName("duration")[0]?.textContent||"1").trim()||1);
@@ -589,8 +713,18 @@
         const note=musicXmlPitchName(noteEl);
         if(note) events.push({note,duration,lyric:musicXmlLyricText(noteEl)});
       });
-      if(events.filter(e=>e.note).length>bestEvents.filter(e=>e.note).length) bestEvents=events;
-    });
+      const noteCount=events.filter(e=>e.note).length;
+      const lyricCount=events.filter(e=>cleanLyricText(e.lyric)).length;
+      const rank=partNameScore(name)+lyricCount*3+Math.min(noteCount,120)*.25;
+      return {id,name,events,noteCount,lyricCount,rank};
+    }).filter(part=>part.noteCount);
+    if(!parsedParts.length) throw new Error("No melody notes found");
+    parsedParts.sort((a,b)=>b.rank-a.rank);
+    return parsedParts;
+  }
+  function alignScorePart(part){
+    if(!part || !part.events) throw new Error("No score part selected");
+    const bestEvents=part.events;
     const notes=bestEvents.filter(e=>e.note);
     if(!notes.length) throw new Error("No melody notes found");
     const lineCount=Math.max(lyricEls.length,1), targets=new Array(lineCount).fill("");
@@ -629,6 +763,173 @@
     });
     return {targets,noteCount:notes.length,mode:"even spread"};
   }
+  function selectedScorePart(){
+    const select=$("#scorePartSelect");
+    const idx=Number(select.value);
+    return scoreParts[Number.isFinite(idx)?idx:selectedScorePartIndex] || scoreParts[0] || null;
+  }
+  function populateScorePartSelect(){
+    const select=$("#scorePartSelect");
+    select.innerHTML="";
+    scoreParts.forEach((part,index)=>{
+      const option=document.createElement("option");
+      option.value=String(index);
+      option.textContent=`${part.name} · ${part.noteCount} notes${part.lyricCount?` · ${part.lyricCount} lyrics`:""}`;
+      select.appendChild(option);
+    });
+    selectedScorePartIndex=scoreParts.length?0:-1;
+    if(scoreParts.length){
+      select.value="0";
+      select.classList.remove("hidden");
+    } else {
+      select.classList.add("hidden");
+    }
+  }
+  function applyScoreTargets(replace=false){
+    const part=selectedScorePart();
+    if(!part){ $("#scoreImportStatus").textContent="import a score first"; return; }
+    try{
+      if(!lyricEls.length) render();
+      const result=alignScorePart(part);
+      const rows=targetRows();
+      let changed=0;
+      result.targets.forEach((target,i)=>{
+        if(i<rows.length && target.trim() && (replace || !rows[i].trim())){
+          rows[i]=target.trim();
+          changed++;
+        }
+      });
+      $("#targetsInput").value=rows.join("\n");
+      updateTarget();
+      saveLocal(true);
+      clearScore();
+      $("#scoreImportStatus").textContent=`${changed} rows · ${result.mode}`;
+    }catch(error){
+      $("#scoreImportStatus").textContent="could not align";
+    }
+  }
+  function buildAiAlignPrompt(){
+    const part=selectedScorePart();
+    if(!part) return "";
+    const lyrics=lyricLines();
+    const events=part.events.filter(e=>e.note).slice(0,900).map(e=>{
+      const lyric=e.lyric?` lyric="${e.lyric}"`:"";
+      return `${e.note}${lyric} dur=${e.duration||1}`;
+    }).join("\n");
+    return [
+      "You are aligning a vocal melody score to lyric rows for LyricSync.",
+      "Return exactly one line per lyric row. Each output line should contain note names only, separated by spaces, such as C4 D4 E4. Use a blank line if no notes belong to that lyric row.",
+      "Do not add numbering, explanations, chords, durations, or extra text.",
+      "",
+      "LYRIC ROWS:",
+      lyrics.map((line,i)=>`${i+1}. ${line}`).join("\n"),
+      "",
+      `VOCAL SCORE PART: ${part.name}`,
+      "SCORE EVENTS:",
+      events
+    ].join("\n");
+  }
+  async function copyAiPrompt(){
+    const prompt=buildAiAlignPrompt();
+    if(!prompt){ $("#scoreImportStatus").textContent="import a score first"; return; }
+    $("#aiPromptOutput").value=prompt;
+    try{
+      await navigator.clipboard.writeText(prompt);
+      $("#aiPromptOutput").classList.add("hidden");
+      $("#scoreImportStatus").textContent="AI prompt copied";
+      $("#aiStatus").textContent="prompt copied";
+    }catch(_){
+      $("#aiPromptOutput").classList.remove("hidden");
+      $("#scoreImportStatus").textContent="copy prompt manually";
+      $("#aiStatus").textContent="copy manually";
+    }
+  }
+  function aiProviderDefaults(provider){
+    if(provider==="ollama") return {baseUrl:"http://127.0.0.1:11434", model:"llama3.1:8b", key:false};
+    if(provider==="openai-compatible") return {baseUrl:"http://127.0.0.1:1234", model:"local-model", key:false};
+    if(provider==="openai") return {baseUrl:"https://api.openai.com", model:"gpt-4.1-mini", key:true};
+    if(provider==="claude") return {baseUrl:"https://api.anthropic.com", model:"claude-sonnet-4-20250514", key:true};
+    return {baseUrl:"", model:"", key:false};
+  }
+  function updateAiProviderDefaults(force=false){
+    const provider=$("#aiProvider").value;
+    const defaults=aiProviderDefaults(provider);
+    if(force || !$("#aiBaseUrl").value.trim()) $("#aiBaseUrl").value=defaults.baseUrl;
+    if(force || !$("#aiModel").value.trim()) $("#aiModel").value=defaults.model;
+    $("#aiApiKey").placeholder=defaults.key ? "Required for this provider" : "Not needed for local provider";
+  }
+  function saveAiSettings(){
+    try{
+      localStorage.setItem(aiKey,JSON.stringify({
+        provider:$("#aiProvider").value,
+        baseUrl:$("#aiBaseUrl").value,
+        model:$("#aiModel").value
+      }));
+    }catch(_){}
+  }
+  function loadAiSettings(){
+    try{
+      const settings=JSON.parse(localStorage.getItem(aiKey)||"{}");
+      if(settings.provider) $("#aiProvider").value=settings.provider;
+      if(settings.baseUrl) $("#aiBaseUrl").value=settings.baseUrl;
+      if(settings.model) $("#aiModel").value=settings.model;
+    }catch(_){}
+    updateAiProviderDefaults(false);
+  }
+  function normalizeAiNoteRows(text){
+    const cleaned=String(text||"").replace(/```[a-zA-Z]*\n?/g,"").replace(/```/g,"").replace(/\r/g,"");
+    const lines=cleaned.split("\n");
+    const out=[];
+    for(const line of lines){
+      if(out.length>=lyricEls.length) break;
+      const tokens=(line.match(/[A-Ga-g][#b]?-?\d/g)||[]).map(parseNoteToken).filter(Boolean).map(n=>n.note);
+      out.push([...new Set(tokens)].join(" "));
+    }
+    while(out.length<lyricEls.length) out.push("");
+    return out;
+  }
+  async function alignWithAi(){
+    const prompt=buildAiAlignPrompt();
+    if(!prompt){ $("#aiStatus").textContent="import score first"; return; }
+    if(location.protocol==="file:"){ $("#aiStatus").textContent="needs serve.py"; return; }
+    saveAiSettings();
+    $("#aiStatus").textContent="thinking";
+    try{
+      const response=await fetch("/ai/align",{
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({
+          provider:$("#aiProvider").value,
+          baseUrl:$("#aiBaseUrl").value,
+          model:$("#aiModel").value,
+          apiKey:$("#aiApiKey").value,
+          prompt
+        })
+      });
+      const data=await response.json();
+      if(!data.ok) throw new Error(data.error||"AI error");
+      const aiRows=normalizeAiNoteRows(data.text);
+      const rows=targetRows();
+      let changed=0;
+      aiRows.forEach((line,i)=>{
+        if(i<rows.length && line!==undefined){
+          rows[i]=line;
+          if(line.trim()) changed++;
+        }
+      });
+      $("#targetsInput").value=rows.join("\n");
+      $("#aiPromptOutput").value=data.text||"";
+      updateTarget();
+      saveLocal(true);
+      clearScore();
+      $("#aiStatus").textContent=`aligned ${changed} rows`;
+      $("#scoreImportStatus").textContent=`AI aligned ${changed} rows`;
+    }catch(error){
+      $("#aiStatus").textContent="AI error";
+      $("#aiPromptOutput").value=String(error&&error.message||error);
+      $("#aiPromptOutput").classList.remove("hidden");
+    }
+  }
   function importScoreFile(file){
     if(!file) return;
     if(/\.mxl$/i.test(file.name)){ $("#scoreImportStatus").textContent="mxl zip not yet"; return; }
@@ -636,14 +937,11 @@
     reader.onload=()=>{
       try{
         if(!lyricEls.length) render();
-        const result=parseMusicXmlTargets(reader.result);
-        const rows=targetRows();
-        result.targets.forEach((target,i)=>{ if(i<rows.length && target.trim()) rows[i]=target.trim(); });
-        $("#targetsInput").value=rows.join("\n");
-        updateTarget();
-        saveLocal(true);
-        clearScore();
-        $("#scoreImportStatus").textContent=`${result.noteCount} notes · ${result.mode}`;
+        scoreParts=parseMusicXmlScore(reader.result);
+        populateScorePartSelect();
+        const part=selectedScorePart();
+        $("#scoreImportStatus").textContent=`${part.name} selected`;
+        applyScoreTargets(false);
       }catch(error){
         $("#scoreImportStatus").textContent="bad score";
       }
@@ -982,6 +1280,14 @@
   $("#captureRefBtn").onclick=()=>setCaptureReference(!captureReference);
   $("#scoreImportBtn").onclick=()=>$("#scoreImportFile").click();
   $("#scoreImportFile").addEventListener("change",e=>{ importScoreFile(e.target.files[0]); e.target.value=""; });
+  $("#scorePartSelect").addEventListener("change",e=>{ selectedScorePartIndex=Number(e.target.value); applyScoreTargets(false); });
+  $("#alignScoreBtn").onclick=()=>applyScoreTargets(false);
+  $("#replaceScoreBtn").onclick=()=>applyScoreTargets(true);
+  $("#aiPromptBtn").onclick=copyAiPrompt;
+  $("#aiCopyPromptBtn").onclick=copyAiPrompt;
+  $("#aiAlignBtn").onclick=alignWithAi;
+  $("#aiProvider").addEventListener("change",()=>{ updateAiProviderDefaults(true); saveAiSettings(); });
+  ["aiBaseUrl","aiModel"].forEach(id=>$("#"+id).addEventListener("input",saveAiSettings));
   $("#referenceFile").addEventListener("change",loadReferenceFile);
   $("#stemFile").addEventListener("change",loadStemFile);
   $("#referenceAudio").addEventListener("play",()=>{
@@ -1003,7 +1309,7 @@
   $("#importSongFile").addEventListener("change",e=>{ importSongDataFile(e.target.files[0]); e.target.value=""; });
   window.addEventListener("resize",()=>requestAnimationFrame(layout));
 
-  loadLocal(); connectEvents(); syncState(); updateScore(); updatePitchSourceStatus(); updateCaptureStatus();
+  loadLocal(); loadAiSettings(); connectEvents(); syncState(); updateScore(); updatePitchSourceStatus(); updateCaptureStatus(); initHints();
 })();
 </script>
 </body>
